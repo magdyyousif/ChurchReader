@@ -161,6 +161,10 @@ export const adminApi = {
     );
   },
   getQuickPins: () => fetchJson<QuickPinItem[]>('/api/pins'),
+  getSectionFirstChunk: (sectionId: string) =>
+    fetchJson<{ sectionId: string; chunkId: string; label?: string | null }>(
+      `/api/sections/${encodeURIComponent(sectionId)}/first-chunk`
+    ),
   search: (q: string, bookId?: string) => {
     const qs = new URLSearchParams({ q });
     if (bookId) qs.set('bookId', bookId);

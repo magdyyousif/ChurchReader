@@ -1,0 +1,254 @@
+import { useState } from 'react';
+import type { QuickPinItem } from '../api/adminApi';
+import type { LiveStatePayload, ResolvedTokenInfo } from '../types/live';
+import { StanzaView } from './StanzaView';
+
+interface LiveOperatingDeckProps {
+  state: LiveStatePayload | null;
+  canControl: boolean;
+  busy: boolean;
+  quickPins: QuickPinItem[];
+  jumpBackCount: number;
+  onPrev: () => void;
+  onNext: () => void;
+  onReturn: () => void;
+  onJumpToChunk: (chunkId: string) => void;
+  onJumpToSection: (sectionId: string) => void;
+  onToggleMode: () => void;
+  onToggleTheme: () => void;
+  onOverrideVariable: (key: string, optionId: string | null) => void;
+}
+
+export function LiveOperatingDeck({
+  state,
+  canControl,
+  busy,
+  quickPins,
+  jumpBackCount,
+  onPrev,
+  onNext,
+  onReturn,
+  onJumpToChunk,
+  onJumpToSection,
+  onToggleMode,
+  onToggleTheme,
+  onOverrideVariable
+}: LiveOperatingDeckProps) {
+  const [openTokenKey, setOpenTokenKey] = useState<string | null>(null);
+
+  const isStandby = state?.mode === 'Standby';
+  const isWarmLight = state?.theme === 'warm-light';
+  const chunk = state?.chunk ?? null;
+  const breadcrumb = state
+    ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
+    : '';
+
+  const crossRefIds = new Set<string>();
+  if (chunk?.crossRefSectionId) crossRefIds.add(chunk.crossRefSectionId);
+  for (const blk of chunk?.blocks ?? []) {
+    if (blk.crossRefSectionId) crossRefIds.add(blk.crossRefSectionId);
+  }
+
+  const handleSelectOverride = (token: ResolvedTokenInfo, optionId: string | null) => {
+    onOverrideVariable(token.key, optionId);
+    setOpenTokenKey(null);
+  };
+
+  return (
+    <div className="cr-deck" data-testid="live-operating-deck">
+      {/* Global Switches + Jump Back */}
+      <section className="cr-toolbar" aria-label="Global display switches">
+        <button
+          type="button"
+          className={`cr-btn ${isStandby ? 'cr-btn-warning' : ''}`}
+          disabled={!canControl || busy}
+          onClick={onToggleMode}
+          data-testid="toggle-standby-btn"
+        >
+          {isStandby ? '⏸ Standby Active — Tap to Resume' : '● Live — Switch to Standby'}
+        </button>
+
+        <button
+          type="button"
+          className="cr-btn"
+          disabled={!canControl || busy}
+          onClick={onToggleTheme}
+          data-testid="toggle-theme-btn"
+        >
+          {isWarmLight ? '☀ Warm Light (Switch Dark)' : '☾ Warm Dark (Switch Light)'}
+        </button>
+
+        <button
+          type="button"
+          className="cr-btn cr-btn-return"
+          disabled={!canControl || busy || jumpBackCount === 0}
+          onClick={onReturn}
+          data-testid="jump-back-btn"
+        >
+          ↩ Return{jumpBackCount > 0 ? ` (${jumpBackCount})` : ''}
+        </button>
+      </section>
+
+      {/* Quick-Pin Frequent Responses */}
+      {quickPins.length > 0 && (
+        <section className="cr-quick-pins" aria-label="Quick-Pin frequent prayers" data-testid="quick-pins-bar">
+          <span className="cr-pins-label">Quick Pins:</span>
+          {quickPins.map((pin) => (
+            <button
+              key={pin.sectionId}
+              type="button"
+              className="cr-pin-chip"
+              disabled={!canControl || busy || !pin.firstChunkId}
+              onClick={() => pin.firstChunkId && onJumpToChunk(pin.firstChunkId)}
+              data-testid={`quick-pin-${pin.sectionId}`}
+            >
+              📌 {pin.titleEn}
+            </button>
+          ))}
+        </section>
+      )}
+
+      {/* Current Live Stanza Card */}
+      <section
+        className={`cr-live-preview-panel ${isStandby ? 'cr-panel-standby' : ''}`}
+        aria-label="Currently live on tablets"
+      >
+        <div className="cr-panel-header">
+          <div>
+            <span className="cr-eyebrow">
+              {isStandby ? 'Tablets in Standby (Next Resume Position)' : 'Live On Tablets'}
+            </span>
+            {breadcrumb && <div className="cr-deck-breadcrumb">{breadcrumb}</div>}
+          </div>
+          {chunk?.label && <span className="cr-chunk-label-pill">{chunk.label}</span>}
+        </div>
+
+        {chunk ? (
+          <>
+            <StanzaView chunk={chunk} compact />
+
+            {/* Cross-Reference 1-Tap Jump Links */}
+            {crossRefIds.size > 0 && (
+              <div className="cr-cross-refs" data-testid="cross-refs-bar">
+                {[...crossRefIds].map((secId) => (
+                  <button
+                    key={secId}
+                    type="button"
+                    className="cr-btn cr-btn-crossref"
+                    disabled={!canControl || busy}
+                    onClick={() => onJumpToSection(secId)}
+                    data-testid={`crossref-btn-${secId}`}
+                  >
+                    ↗ Jump to Linked Section ({secId})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Dynamic Substituted Phrases Inspector & Override Popover */}
+            {chunk.resolvedTokens.length > 0 && (
+              <div className="cr-tokens-bar" data-testid="resolved-tokens-bar">
+                <span className="cr-tokens-heading">Seasonal / Profile Words:</span>
+                {chunk.resolvedTokens.map((tok) => {
+                  const hasOptions = tok.availableOptions.length > 0;
+                  const isOpen = openTokenKey === tok.key;
+                  return (
+                    <div key={tok.key} className="cr-token-wrap">
+                      <button
+                        type="button"
+                        className={`cr-token-chip ${tok.source === 'Override' ? 'cr-token-overridden' : ''}`}
+                        disabled={!hasOptions || !canControl || busy}
+                        onClick={() => setOpenTokenKey(isOpen ? null : tok.key)}
+                        data-testid={`token-chip-${tok.key}`}
+                      >
+                        <span className="cr-token-key">{tok.key}:</span>{' '}
+                        <span className="cr-token-val">{tok.valueEn || '(blank)'}</span>
+                        {tok.source === 'Override' && <span className="cr-token-tag">Override</span>}
+                        {hasOptions && <span className="cr-token-caret">▾</span>}
+                      </button>
+
+                      {isOpen && hasOptions && (
+                        <div className="cr-token-popover" role="menu" data-testid={`token-popover-${tok.key}`}>
+                          <button
+                            type="button"
+                            className="cr-token-option"
+                            onClick={() => handleSelectOverride(tok, null)}
+                          >
+                            <strong>Auto (Coptic Calendar Default)</strong>
+                          </button>
+                          {tok.availableOptions.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              className={`cr-token-option ${tok.selectedOptionId === opt.id ? 'is-selected' : ''}`}
+                              onClick={() => handleSelectOverride(tok, opt.id)}
+                              data-testid={`token-opt-${opt.id}`}
+                            >
+                              <span>{opt.valueEn}</span>
+                              {opt.valueAr && (
+                                <span className="cr-token-opt-ar" dir="rtl">
+                                  {opt.valueAr}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="cr-muted">Select a stanza from the TOC, Search, or Quick Pins to begin.</p>
+        )}
+      </section>
+
+      {/* Dimmed Next Stanza Preview */}
+      <section className="cr-next-preview" aria-label="Up next preview" data-testid="next-stanza-preview">
+        <span className="cr-eyebrow">Up Next</span>
+        {state?.nextChunkPreview ? (
+          <div className="cr-next-preview-body">
+            <div className="cr-next-meta">
+              <strong>{state.nextChunkPreview.sectionTitleEn}</strong>
+              {state.nextChunkPreview.label && <span> · {state.nextChunkPreview.label}</span>}
+            </div>
+            <div className="cr-next-lines">
+              {state.nextChunkPreview.firstLineEn && <span>{state.nextChunkPreview.firstLineEn}</span>}
+              {state.nextChunkPreview.firstLineAr && (
+                <span dir="rtl" className="cr-next-ar">
+                  {state.nextChunkPreview.firstLineAr}
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <span className="cr-muted">End of current book flow</span>
+        )}
+      </section>
+
+      {/* Big Thumb-Friendly Prev / Next Bar */}
+      <div className="cr-quick-step-bar">
+        <button
+          type="button"
+          className="cr-btn cr-btn-nav"
+          disabled={!canControl || !state?.prevChunkId || busy}
+          onClick={onPrev}
+          data-testid="nav-prev-btn"
+        >
+          ← Previous
+        </button>
+        <button
+          type="button"
+          className="cr-btn cr-btn-nav cr-btn-primary"
+          disabled={!canControl || !state?.nextChunkId || busy}
+          onClick={onNext}
+          data-testid="nav-next-btn"
+        >
+          Next →
+        </button>
+      </div>
+    </div>
+  );
+}

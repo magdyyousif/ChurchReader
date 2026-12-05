@@ -1,26 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminApi, type AuthStatusResponse } from '../api/adminApi';
+import { adminApi, type AuthStatusResponse, type QuickPinItem } from '../api/adminApi';
 import { AdminLoginScreen } from '../components/AdminLoginScreen';
 import { AdminStatusBanner } from '../components/AdminStatusBanner';
-import { StanzaView } from '../components/StanzaView';
+import { LiveOperatingDeck } from '../components/LiveOperatingDeck';
 import { useLiveReader } from '../hooks/useLiveReader';
 import type { LiveStatePayload } from '../types/live';
 
 interface AdminPageProps {
   initialAuth?: AuthStatusResponse | null;
   initialLiveState?: LiveStatePayload | null;
+  initialQuickPins?: QuickPinItem[];
   disableNetwork?: boolean;
 }
 
 export function AdminPage({
   initialAuth = null,
   initialLiveState = null,
+  initialQuickPins,
   disableNetwork = false
 }: AdminPageProps) {
   const [auth, setAuth] = useState<AuthStatusResponse | null>(initialAuth);
   const [loadingAuth, setLoadingAuth] = useState(!disableNetwork && initialAuth === null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [quickPins, setQuickPins] = useState<QuickPinItem[]>(initialQuickPins ?? []);
+  const [jumpHistory, setJumpHistory] = useState<string[]>([]);
 
   const refreshAuth = useCallback(async () => {
     if (disableNetwork) return;
@@ -28,10 +32,7 @@ export function AdminPage({
       const me = await adminApi.getAuthStatus();
       setAuth(me);
     } catch {
-      setAuth({
-        authenticated: false,
-        isActiveController: false
-      });
+      setAuth({ authenticated: false, isActiveController: false });
     } finally {
       setLoadingAuth(false);
     }
@@ -42,6 +43,14 @@ export function AdminPage({
       void refreshAuth();
     }
   }, [disableNetwork, initialAuth, refreshAuth]);
+
+  useEffect(() => {
+    if (disableNetwork || initialQuickPins !== undefined || !auth?.authenticated) return;
+    adminApi
+      .getQuickPins()
+      .then(setQuickPins)
+      .catch(() => {});
+  }, [disableNetwork, initialQuickPins, auth?.authenticated]);
 
   const { state, readerCount, status } = useLiveReader({
     role: 'admin',
@@ -64,7 +73,6 @@ export function AdminPage({
     }
   });
 
-  // Keep auth activeController in sync when LiveStatePayload updates
   useEffect(() => {
     if (!state) return;
     setAuth((prev) => {
@@ -86,12 +94,11 @@ export function AdminPage({
     });
   }, [state]);
 
-  const handleTakeOver = async () => {
+  const runAction = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setNotice(null);
     try {
-      const updated = await adminApi.takeOverControl();
-      setAuth(updated);
+      await fn();
     } catch (err) {
       setNotice((err as Error).message);
     } finally {
@@ -99,14 +106,62 @@ export function AdminPage({
     }
   };
 
-  const handleLogout = async () => {
-    setBusy(true);
-    try {
+  const handleTakeOver = () =>
+    void runAction(async () => {
+      const updated = await adminApi.takeOverControl();
+      setAuth(updated);
+    });
+
+  const handleLogout = () =>
+    void runAction(async () => {
       await adminApi.logout();
       setAuth({ authenticated: false, isActiveController: false });
-    } finally {
-      setBusy(false);
+    });
+
+  const handleJumpToChunk = (targetChunkId: string) =>
+    void runAction(async () => {
+      const currentId = state?.chunk?.id;
+      if (currentId && currentId !== targetChunkId) {
+        setJumpHistory((prev) => [...prev.slice(-19), currentId]);
+      }
+      await adminApi.navigate(targetChunkId);
+    });
+
+  const handleJumpToSection = (sectionId: string) =>
+    void runAction(async () => {
+      const first = await adminApi.getSectionFirstChunk(sectionId);
+      const currentId = state?.chunk?.id;
+      if (currentId && currentId !== first.chunkId) {
+        setJumpHistory((prev) => [...prev.slice(-19), currentId]);
+      }
+      await adminApi.navigate(first.chunkId);
+    });
+
+  const handleReturn = () => {
+    if (jumpHistory.length === 0) return;
+    const previousChunkId = jumpHistory[jumpHistory.length - 1];
+    setJumpHistory((prev) => prev.slice(0, -1));
+    void runAction(() => adminApi.navigate(previousChunkId));
+  };
+
+  const handleToggleMode = () => {
+    const nextMode = state?.mode === 'Standby' ? 'Reading' : 'Standby';
+    void runAction(() => adminApi.setMode(nextMode));
+  };
+
+  const handleToggleTheme = () => {
+    const nextTheme = state?.theme === 'warm-light' ? 'warm-dark' : 'warm-light';
+    void runAction(() => adminApi.setTheme(nextTheme));
+  };
+
+  const handleOverrideVariable = (key: string, optionId: string | null) => {
+    const nextOverrides: Record<string, string> = { ...(state?.variableOverrides ?? {}) };
+    if (optionId) {
+      nextOverrides[key] = optionId;
+    } else {
+      delete nextOverrides[key];
     }
+    void runAction(() => adminApi.setVariableOverrides(nextOverrides));
   };
 
   if (loadingAuth) {
@@ -151,40 +206,21 @@ export function AdminPage({
           </div>
         )}
 
-        <section className="cr-live-preview-panel" aria-label="Currently live on tablets">
-          <div className="cr-panel-header">
-            <span className="cr-eyebrow">Live On Tablets</span>
-            <span className="cr-muted">
-              {state?.mode === 'Standby' ? 'Standby Mode' : state?.bookTitle?.en || 'No stanza selected'}
-            </span>
-          </div>
-          {state?.chunk ? (
-            <StanzaView chunk={state.chunk} compact />
-          ) : (
-            <p className="cr-muted">Waiting for active prayer stanza…</p>
-          )}
-        </section>
-
-        <div className="cr-quick-step-bar">
-          <button
-            type="button"
-            className="cr-btn cr-btn-nav"
-            disabled={!canControl || !state?.prevChunkId || busy}
-            onClick={() => void adminApi.prev()}
-            data-testid="nav-prev-btn"
-          >
-            ← Previous
-          </button>
-          <button
-            type="button"
-            className="cr-btn cr-btn-nav cr-btn-primary"
-            disabled={!canControl || !state?.nextChunkId || busy}
-            onClick={() => void adminApi.next()}
-            data-testid="nav-next-btn"
-          >
-            Next →
-          </button>
-        </div>
+        <LiveOperatingDeck
+          state={state}
+          canControl={canControl}
+          busy={busy}
+          quickPins={quickPins}
+          jumpBackCount={jumpHistory.length}
+          onPrev={() => void runAction(() => adminApi.prev())}
+          onNext={() => void runAction(() => adminApi.next())}
+          onReturn={handleReturn}
+          onJumpToChunk={handleJumpToChunk}
+          onJumpToSection={handleJumpToSection}
+          onToggleMode={handleToggleMode}
+          onToggleTheme={handleToggleTheme}
+          onOverrideVariable={handleOverrideVariable}
+        />
       </main>
     </div>
   );
