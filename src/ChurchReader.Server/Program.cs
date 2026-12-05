@@ -4,6 +4,7 @@ using ChurchReader.Server.Data;
 using ChurchReader.Server.Data.ImportExport;
 using ChurchReader.Server.Data.Search;
 using ChurchReader.Server.Data.Seed;
+using ChurchReader.Server.Hubs;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
@@ -26,6 +27,8 @@ builder.Services.AddSingleton<LiturgicalVariableResolver>();
 builder.Services.AddSingleton<TocService>();
 builder.Services.AddSingleton<AdminAuthService>();
 builder.Services.AddSingleton<ControllerLockService>();
+builder.Services.AddSingleton<ReaderConnectionTracker>();
+builder.Services.AddSingleton<LiveBroadcastService>();
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -60,6 +63,8 @@ builder.Services.AddSignalR();
 var app = builder.Build();
 
 app.Services.GetRequiredService<DatabaseMigrator>().Migrate();
+// Eagerly initialize LiveBroadcastService so ControllerLockService event hook is active from boot
+app.Services.GetRequiredService<LiveBroadcastService>();
 
 var opts = app.Services.GetRequiredService<IOptions<ChurchReaderOptions>>().Value;
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase) || opts.SeedOnStartup)
@@ -199,6 +204,63 @@ app.MapPost("/api/admin/take-over", async (
 app.MapPost("/api/admin/live/verify-control", () => Results.Ok(new { active = true }))
     .RequireAuthorization("Admin")
     .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapGet("/api/live", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.BuildSnapshotAsync(ct)));
+
+app.MapGet("/api/pins", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.GetQuickPinsAsync(ct)));
+
+app.MapPost("/api/admin/live/navigate", async (NavigateRequest req, LiveBroadcastService live, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await live.NavigateToChunkAsync(req.ChunkId, ct));
+    }
+    catch (KeyNotFoundException)
+    {
+        return Results.NotFound(new { error = $"Chunk '{req.ChunkId}' not found." });
+    }
+}).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/next", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.StepAsync(+1, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/prev", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.StepAsync(-1, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/mode", async (SetModeRequest req, LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.SetModeAsync(req.Mode, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/theme", async (SetThemeRequest req, LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.SetThemeAsync(req.Theme, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/calendar", async (SetCalendarOverrideRequest req, LiveBroadcastService live, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await live.SetCalendarOverrideAsync(req.CopticDateOverride, req.UseVespersNextDay, ct));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/variables", async (SetVariableOverridesRequest req, LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.SetVariableOverridesAsync(req.Overrides, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapHub<ReaderHub>("/hubs/reader");
 
 app.MapPost("/api/admin/import-book", async (BookPackageDto package, BookImportExportService svc, CancellationToken ct) =>
 {

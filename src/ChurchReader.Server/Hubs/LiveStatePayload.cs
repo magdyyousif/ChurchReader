@@ -1,0 +1,48 @@
+using ChurchReader.Server.Calendar;
+
+namespace ChurchReader.Server.Hubs;
+
+public sealed record MultilingualTitle(string En, string? Cop, string? Ar);
+
+public sealed record NextChunkPreview(
+    string Id,
+    string? Label,
+    string SpeakerRole,
+    string SectionTitleEn,
+    string? FirstLineEn,
+    string? FirstLineAr);
+
+public sealed record LiveStatePayload(
+    int Revision,
+    string Mode,
+    string Theme,
+    MultilingualTitle ChurchTitle,
+    string? CopticDateOverride,
+    bool UseVespersNextDay,
+    IReadOnlyDictionary<string, string> VariableOverrides,
+    LiturgicalDayInfo LiturgicalDay,
+    string? ActivePlaylistId,
+    string? BookId,
+    MultilingualTitle? BookTitle,
+    IReadOnlyList<MultilingualTitle> SectionBreadcrumb,
+    ResolvedChunkPayload? Chunk,
+    string? PrevChunkId,
+    string? NextChunkId,
+    NextChunkPreview? NextChunkPreview,
+    string? ActiveControllerId,
+    string? ActiveControllerName,
+    int ConnectedReaderCount,
+    string UpdatedAt);
+
+public sealed record NavigateRequest(string ChunkId);
+public sealed record SetModeRequest(string Mode);
+public sealed record SetThemeRequest(string Theme);
+public sealed record SetCalendarOverrideRequest(string? CopticDateOverride, bool UseVespersNextDay);
+public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
+public sealed record QuickPinItem(
+    string SectionId,
+    string BookId,
+    string TitleEn,
+    string? TitleAr,
+    string? TitleCop,
+    string? FirstChunkId);
