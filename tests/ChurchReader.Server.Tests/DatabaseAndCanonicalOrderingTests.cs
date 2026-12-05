@@ -46,7 +46,11 @@ public sealed class DatabaseAndCanonicalOrderingTests : IDisposable
 
         using var versionCmd = conn.CreateCommand();
         versionCmd.CommandText = "SELECT COUNT(*) FROM SchemaVersion;";
-        Assert.Equal(1L, versionCmd.ExecuteScalar());
+        var countBefore = (long)versionCmd.ExecuteScalar()!;
+        Assert.True(countBefore >= 2);
+
+        _migrator.Migrate();
+        Assert.Equal(countBefore, (long)versionCmd.ExecuteScalar()!);
     }
 
     [Fact]
