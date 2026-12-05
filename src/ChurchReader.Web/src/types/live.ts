@@ -97,6 +97,7 @@ export interface LiveStatePayload {
   variableOverrides: Record<string, string>;
   liturgicalDay: LiturgicalDayInfo;
   activePlaylistId?: string | null;
+  activePlaylistName?: string | null;
   bookId?: string | null;
   bookTitle?: MultilingualTitle | null;
   sectionBreadcrumb: MultilingualTitle[];

@@ -15,6 +15,7 @@ public sealed class LiveBroadcastService
 
     private readonly LiveStateRepository _liveStateRepo;
     private readonly LibraryRepository _libraryRepo;
+    private readonly PlaylistRepository _playlistRepo;
     private readonly LiturgicalVariableRepository _variableRepo;
     private readonly CopticCalendarService _calendar;
     private readonly LiturgicalVariableResolver _variableResolver;
@@ -25,6 +26,7 @@ public sealed class LiveBroadcastService
     public LiveBroadcastService(
         LiveStateRepository liveStateRepo,
         LibraryRepository libraryRepo,
+        PlaylistRepository playlistRepo,
         LiturgicalVariableRepository variableRepo,
         CopticCalendarService calendar,
         LiturgicalVariableResolver variableResolver,
@@ -35,6 +37,7 @@ public sealed class LiveBroadcastService
     {
         _liveStateRepo = liveStateRepo;
         _libraryRepo = libraryRepo;
+        _playlistRepo = playlistRepo;
         _variableRepo = variableRepo;
         _calendar = calendar;
         _variableResolver = variableResolver;
@@ -91,6 +94,13 @@ public sealed class LiveBroadcastService
             }
         }
 
+        string? activePlaylistName = null;
+        if (!string.IsNullOrWhiteSpace(state.ActivePlaylistId))
+        {
+            var pl = await _playlistRepo.GetPlaylistWithItemsAsync(state.ActivePlaylistId, ct);
+            activePlaylistName = pl?.Playlist.Name;
+        }
+
         return new LiveStatePayload(
             Revision: state.Revision,
             Mode: state.Mode,
@@ -101,6 +111,7 @@ public sealed class LiveBroadcastService
             VariableOverrides: overrides,
             LiturgicalDay: day,
             ActivePlaylistId: state.ActivePlaylistId,
+            ActivePlaylistName: activePlaylistName,
             BookId: bookId,
             BookTitle: bookTitle,
             SectionBreadcrumb: breadcrumb,
@@ -200,6 +211,33 @@ public sealed class LiveBroadcastService
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
+    public async Task<LiveStatePayload> SetActivePlaylistAsync(
+        string? playlistId,
+        bool jumpToStart = true,
+        CancellationToken ct = default)
+    {
+        string? nextChunkId = null;
+        if (!string.IsNullOrWhiteSpace(playlistId))
+        {
+            var pl = await _playlistRepo.GetPlaylistWithItemsAsync(playlistId, ct)
+                     ?? throw new KeyNotFoundException($"Playlist '{playlistId}' not found.");
+            if (jumpToStart)
+            {
+                var ordered = await _playlistRepo.GetOrderedChunkIdsAsync(pl.Playlist.Id, ct);
+                nextChunkId = ordered.FirstOrDefault();
+            }
+        }
+
+        await _liveStateRepo.UpdateAsync(s => s with
+        {
+            ActivePlaylistId = string.IsNullOrWhiteSpace(playlistId) ? null : playlistId,
+            ActiveChunkId = nextChunkId ?? s.ActiveChunkId,
+            Mode = nextChunkId is not null ? "Reading" : s.Mode
+        }, ct);
+
+        return await BroadcastCurrentSnapshotAsync(ct);
+    }
+
     public async Task<LiveStatePayload> BroadcastCurrentSnapshotAsync(CancellationToken ct = default)
     {
         var snapshot = await BuildSnapshotAsync(ct);
@@ -253,9 +291,8 @@ public sealed class LiveBroadcastService
 
         if (!string.IsNullOrWhiteSpace(activePlaylistId))
         {
-            // Playlist ordering support (populated in CR-16)
-            var allChunks = await _libraryRepo.GetOrderedChunksForBookAsync(bookId, ct);
-            sequence.AddRange(allChunks.Select(c => c.Id));
+            var playlistChunks = await _playlistRepo.GetOrderedChunkIdsAsync(activePlaylistId, ct);
+            sequence.AddRange(playlistChunks);
         }
         else
         {
