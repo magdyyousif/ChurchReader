@@ -1,4 +1,4 @@
-import type { LiturgicalDayInfo, LiveStatePayload } from '../types/live';
+import type { ChunkBlock, LiturgicalDayInfo, LiveStatePayload } from '../types/live';
 
 export interface AuthStatusResponse {
   authenticated: boolean;
@@ -124,6 +124,33 @@ export interface UpsertPlaylistRequest {
   items: { sectionId: string; isSkipped: boolean }[];
 }
 
+export interface EditableChunkDto {
+  id: string;
+  sectionId: string;
+  canonicalOrder: number;
+  label?: string | null;
+  speakerRole: string;
+  isInaudible: boolean;
+  isSeasonal: boolean;
+  liturgicalRuleJson?: string | null;
+  crossRefSectionId?: string | null;
+  columns: string[];
+  blocks: ChunkBlock[];
+  hasNextChunkInSection: boolean;
+}
+
+export interface UpdateChunkRequest {
+  label?: string | null;
+  speakerRole: string;
+  isInaudible: boolean;
+  isSeasonal: boolean;
+  liturgicalRuleJson?: string | null;
+  crossRefSectionId?: string | null;
+  columns: string[];
+  blocks: ChunkBlock[];
+  pushLiveIfActive: boolean;
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     credentials: 'same-origin',
@@ -229,5 +256,25 @@ export const adminApi = {
     fetchJson<LiveStatePayload>('/api/admin/live/playlist', {
       method: 'POST',
       body: JSON.stringify({ playlistId, jumpToStart })
+    }),
+
+  getEditableChunk: (chunkId: string) =>
+    fetchJson<EditableChunkDto>(`/api/admin/chunks/${encodeURIComponent(chunkId)}`),
+  updateChunk: (chunkId: string, req: UpdateChunkRequest) =>
+    fetchJson<EditableChunkDto>(`/api/admin/chunks/${encodeURIComponent(chunkId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(req)
+    }),
+  splitChunk: (chunkId: string, splitAtBlockIndex: number, newChunkLabel?: string) =>
+    fetchJson<{ firstChunk: EditableChunkDto; secondChunk: EditableChunkDto }>(
+      `/api/admin/chunks/${encodeURIComponent(chunkId)}/split`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ splitAtBlockIndex, newChunkLabel })
+      }
+    ),
+  mergeWithNextChunk: (chunkId: string) =>
+    fetchJson<EditableChunkDto>(`/api/admin/chunks/${encodeURIComponent(chunkId)}/merge-next`, {
+      method: 'POST'
     })
 };

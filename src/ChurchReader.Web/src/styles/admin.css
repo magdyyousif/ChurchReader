@@ -1093,3 +1093,111 @@
 .cr-picker-btn:hover {
   border-color: #d4a359;
 }
+
+/* ---------- Content Editor ---------- */
+
+.cr-editor-chunk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 65dvh;
+  overflow-y: auto;
+}
+
+.cr-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.cr-editor-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 720px) {
+  .cr-editor-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cr-editor-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  color: #c9b59b;
+}
+
+.cr-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 163, 89, 0.25);
+  background: #241e1a;
+  color: #f3ece1;
+  cursor: pointer;
+}
+
+.cr-editor-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cr-editor-block-card {
+  padding: 0.8rem;
+  border-radius: 0.65rem;
+  background: #231d19;
+  border: 1px solid rgba(212, 163, 89, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cr-editor-block-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cr-editor-block-top select {
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(212, 163, 89, 0.28);
+  background: #14110f;
+  color: #f3ece1;
+}
+
+.cr-editor-langs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.65rem;
+}
+
+.cr-field textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(212, 163, 89, 0.26);
+  background: #14110f;
+  color: #f3ece1;
+  font-family: var(--cr-font-latin);
+  font-size: 0.95rem;
+  resize: vertical;
+}
+
+.cr-input-coptic {
+  font-family: var(--cr-font-coptic) !important;
+}
+
+.cr-input-arabic {
+  font-family: var(--cr-font-arabic) !important;
+  font-size: 1.12rem !important;
+}
