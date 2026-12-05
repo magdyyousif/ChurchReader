@@ -1,0 +1,19 @@
+{
+  "name": "ChurchReader",
+  "short_name": "ChurchReader",
+  "description": "Local-network liturgical prayer book reader for church tablets",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14110f",
+  "theme_color": "#14110f",
+  "icons": [
+    {
+      "src": "/icons/church-cross.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
