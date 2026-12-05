@@ -17,6 +17,7 @@ interface LiveOperatingDeckProps {
   onToggleMode: () => void;
   onToggleTheme: () => void;
   onToggleSilentPrayers?: () => void;
+  onToggleInstructions?: () => void;
   onOverrideVariable: (key: string, optionId: string | null) => void;
 }
 
@@ -34,6 +35,7 @@ export function LiveOperatingDeck({
   onToggleMode,
   onToggleTheme,
   onToggleSilentPrayers,
+  onToggleInstructions,
   onOverrideVariable
 }: LiveOperatingDeckProps) {
   const [openTokenKey, setOpenTokenKey] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function LiveOperatingDeck({
   const isStandby = state?.mode === 'Standby';
   const isWarmLight = state?.theme === 'warm-light';
   const showSilentPrayers = Boolean(state?.showSilentPrayers);
+  const showInstructions = Boolean(state?.showInstructions);
   const chunk = state?.chunk ?? null;
   const breadcrumb = state
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
@@ -91,6 +94,19 @@ export function LiveOperatingDeck({
             title="When off, Next/Previous skip silent priest prayers"
           >
             {showSilentPrayers ? '🔊 Silent Prayers: Shown' : '🔇 Silent Prayers: Skipped'}
+          </button>
+        )}
+
+        {onToggleInstructions && (
+          <button
+            type="button"
+            className={`cr-btn ${showInstructions ? 'cr-btn-primary' : ''}`}
+            disabled={!canControl || busy}
+            onClick={onToggleInstructions}
+            data-testid="toggle-instructions-btn"
+            title="When off, liturgical instructions/rubrics are hidden on congregation tablets and instruction-only chunks are skipped"
+          >
+            {showInstructions ? '📋 Instructions: Shown' : '📋 Instructions: Hidden'}
           </button>
         )}
 

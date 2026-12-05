@@ -110,6 +110,7 @@ export interface LiveStatePayload {
   connectedReaderCount: number;
   updatedAt: string;
   showSilentPrayers?: boolean;
+  showInstructions?: boolean;
 }
 
 export interface ControlTransferEvent {

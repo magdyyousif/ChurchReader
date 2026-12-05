@@ -139,7 +139,7 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
             data-testid="reader-stage"
           >
             {state?.chunk ? (
-              <StanzaView chunk={state.chunk} />
+              <StanzaView chunk={state.chunk} hideInstructions={!Boolean(state.showInstructions)} />
             ) : (
               <div className="cr-reader-waiting" data-testid="reader-waiting">
                 <img src="/icons/church-cross.svg" alt="" className="cr-waiting-icon" />

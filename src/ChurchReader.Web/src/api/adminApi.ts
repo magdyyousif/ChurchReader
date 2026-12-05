@@ -229,6 +229,11 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ showSilentPrayers })
     }),
+  setShowInstructions: (showInstructions: boolean) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/instructions', {
+      method: 'POST',
+      body: JSON.stringify({ showInstructions })
+    }),
   setCalendarOverride: (copticDateOverride: string | null, useVespersNextDay: boolean) =>
     fetchJson<LiveStatePayload>('/api/admin/live/calendar', {
       method: 'POST',

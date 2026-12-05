@@ -41,7 +41,8 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
                 ActiveControllerName = $activeControllerName,
                 Revision = $revision,
                 UpdatedAt = $updatedAt,
-                ShowSilentPrayers = $showSilentPrayers
+                ShowSilentPrayers = $showSilentPrayers,
+                ShowInstructions = $showInstructions
             WHERE SingletonId = 1;
             """;
         cmd.Parameters.AddWithValue("$activeChunkId", (object?)next.ActiveChunkId ?? DBNull.Value);
@@ -56,6 +57,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.Parameters.AddWithValue("$revision", next.Revision);
         cmd.Parameters.AddWithValue("$updatedAt", next.UpdatedAt);
         cmd.Parameters.AddWithValue("$showSilentPrayers", next.ShowSilentPrayers ? 1 : 0);
+        cmd.Parameters.AddWithValue("$showInstructions", next.ShowInstructions ? 1 : 0);
         await cmd.ExecuteNonQueryAsync(ct);
 
         await tx.CommitAsync(ct);
@@ -72,7 +74,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.CommandText = """
             SELECT ActiveChunkId, ActivePlaylistId, Mode, Theme, CopticDateOverride,
                    UseVespersNextDay, VariableOverridesJson, ActiveControllerId,
-                   ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers
+                   ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers, ShowInstructions
             FROM LiveState
             WHERE SingletonId = 1;
             """;
@@ -94,6 +96,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
             ActiveControllerName: reader.IsDBNull(8) ? null : reader.GetString(8),
             Revision: reader.GetInt32(9),
             UpdatedAt: reader.GetString(10),
-            ShowSilentPrayers: reader.GetInt32(11) != 0);
+            ShowSilentPrayers: reader.GetInt32(11) != 0,
+            ShowInstructions: reader.GetInt32(12) != 0);
     }
 }

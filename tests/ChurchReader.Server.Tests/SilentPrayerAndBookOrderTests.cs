@@ -90,6 +90,24 @@ public sealed class SilentPrayerAndBookOrderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task NextAndPrev_SkipInstructionOnlyChunksByDefault_AndIncludeWhenSettingEnabled()
+    {
+        // Navigate to c-1 -> c-2 is silent, c-rubric is instruction-only, so Next skips straight to c-3
+        var navResp = await _client.PostAsJsonAsync("/api/admin/live/navigate", new { chunkId = "c-1" });
+        navResp.EnsureSuccessStatusCode();
+        var s1 = await navResp.Content.ReadFromJsonAsync<LiveStatePayload>();
+        Assert.False(s1!.ShowInstructions);
+        Assert.Equal("c-3", s1.NextChunkId);
+
+        // Enable ShowInstructions (while keeping ShowSilentPrayers=false) -> Next now lands on c-rubric!
+        var instResp = await _client.PostAsJsonAsync("/api/admin/live/instructions", new { showInstructions = true });
+        instResp.EnsureSuccessStatusCode();
+        var s2 = await instResp.Content.ReadFromJsonAsync<LiveStatePayload>();
+        Assert.True(s2!.ShowInstructions);
+        Assert.Equal("c-rubric", s2.NextChunkId);
+    }
+
+    [Fact]
     public async Task PlaylistStepping_SkipsSilentPrayersByDefault()
     {
         var createResp = await _client.PostAsJsonAsync("/api/admin/playlists", new
@@ -154,7 +172,8 @@ public sealed class SilentPrayerAndBookOrderTests : IAsyncLifetime
             new SectionPackageDto("sec-a", "svc-1", "Section A", null, null, 200, null, null, true, "1",
             [
                 new ChunkPackageDto("c-1", 10, "Audible 1", "P", false, false, null, null, ["en"], [new ChunkBlock("verse", "P", false, En: "Audible 1")]),
-                new ChunkPackageDto("c-2", 20, "Silent Priest Prayer", "P", true, false, null, null, ["en"], [new ChunkBlock("verse", "P", true, En: "Inaudible")])
+                new ChunkPackageDto("c-2", 20, "Silent Priest Prayer", "P", true, false, null, null, ["en"], [new ChunkBlock("verse", "P", true, En: "Inaudible")]),
+                new ChunkPackageDto("c-rubric", 25, "Priest rubric", "None", false, false, null, null, ["en"], [new ChunkBlock("rubric", null, false, En: "The priest stands at the western side of the altar.")])
             ]),
             new SectionPackageDto("svc-2", null, "Service 2", null, null, 20, null, null, false, "3", []),
             new SectionPackageDto("sec-b", "svc-2", "Section B", null, null, 10, null, null, true, "3",

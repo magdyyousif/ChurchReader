@@ -34,6 +34,7 @@ export function SettingsPage({
 
   const { state, readerCount, status } = useLiveReader({ role: 'admin', disableNetwork });
   const showSilentPrayers = Boolean(state?.showSilentPrayers);
+  const showInstructions = Boolean(state?.showInstructions);
 
   const handleToggleSilentPrayers = async (checked: boolean) => {
     setBusy(true);
@@ -44,6 +45,23 @@ export function SettingsPage({
         checked
           ? 'Silent (inaudible) prayers will now be included when pressing Next/Previous.'
           : 'Silent (inaudible) prayers will now be skipped automatically when pressing Next/Previous.'
+      );
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleInstructions = async (checked: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await adminApi.setShowInstructions(checked);
+      setMessage(
+        checked
+          ? 'Liturgical instructions (rubrics) will now be displayed on congregation tablets.'
+          : 'Liturgical instructions (rubrics) are now hidden on congregation tablets and instruction-only chunks will be skipped.'
       );
     } catch (err) {
       setMessage((err as Error).message);
@@ -195,22 +213,41 @@ export function SettingsPage({
               </p>
             </div>
           </div>
-          <label
-            className="cr-checkbox-inline"
-            style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', cursor: 'pointer' }}
-          >
-            <input
-              type="checkbox"
-              checked={showSilentPrayers}
-              disabled={busy || !auth.isActiveController}
-              onChange={(e) => void handleToggleSilentPrayers(e.target.checked)}
-              data-testid="settings-show-silent-prayers"
-            />
-            <span>
-              <strong>Display silent (inaudible) prayers</strong> when stepping with Next / Previous
-              {!auth.isActiveController && ' (Take Over Control to change)'}
-            </span>
-          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            <label
+              className="cr-checkbox-inline"
+              style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', cursor: 'pointer' }}
+            >
+              <input
+                type="checkbox"
+                checked={showSilentPrayers}
+                disabled={busy || !auth.isActiveController}
+                onChange={(e) => void handleToggleSilentPrayers(e.target.checked)}
+                data-testid="settings-show-silent-prayers"
+              />
+              <span>
+                <strong>Display silent (inaudible) prayers</strong> when stepping with Next / Previous
+                {!auth.isActiveController && ' (Take Over Control to change)'}
+              </span>
+            </label>
+
+            <label
+              className="cr-checkbox-inline"
+              style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', cursor: 'pointer' }}
+            >
+              <input
+                type="checkbox"
+                checked={showInstructions}
+                disabled={busy || !auth.isActiveController}
+                onChange={(e) => void handleToggleInstructions(e.target.checked)}
+                data-testid="settings-show-instructions"
+              />
+              <span>
+                <strong>Display liturgical instructions (rubrics)</strong> on congregation tablets
+                {!auth.isActiveController && ' (Take Over Control to change)'}
+              </span>
+            </label>
+          </div>
         </section>
 
         {/* Clergy & Church Profile */}

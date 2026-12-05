@@ -85,9 +85,20 @@ describe('ReaderPage locked tablet experience', () => {
     expect(arabicCell).toHaveAttribute('dir', 'rtl');
     expect(arabicCell).toHaveAttribute('lang', 'ar');
 
+    // Instructions (rubrics) are hidden on congregation tablets by default
+    expect(screen.queryByText('The priest begins aloud:')).not.toBeInTheDocument();
+
     // Locked tablet view: zero anchor links and only 2 buttons (A- / A+)
     expect(container.querySelectorAll('a')).toHaveLength(0);
     expect(container.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('displays liturgical instructions on congregation tablets only when showInstructions is enabled', () => {
+    const { rerender } = render(<ReaderPage initialState={makeState({ showInstructions: false })} disableNetwork />);
+    expect(screen.queryByText('The priest begins aloud:')).not.toBeInTheDocument();
+
+    rerender(<ReaderPage initialState={makeState({ revision: 2, showInstructions: true })} disableNetwork />);
+    expect(screen.getByText('The priest begins aloud:')).toBeInTheDocument();
   });
 
   it('adapts column grid for 2-col (En/Ar, Cop/Ar) and 1-col (En) chunks without ghost columns', () => {
