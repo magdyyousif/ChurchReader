@@ -1,5 +1,8 @@
 using ChurchReader.Server.Data;
+using ChurchReader.Server.Data.ImportExport;
 using ChurchReader.Server.Data.Search;
+using ChurchReader.Server.Data.Seed;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,11 +13,19 @@ builder.Services.AddSingleton<DatabaseMigrator>();
 builder.Services.AddSingleton<LibraryRepository>();
 builder.Services.AddSingleton<LiveStateRepository>();
 builder.Services.AddSingleton<SearchRepository>();
+builder.Services.AddSingleton<BookImportExportService>();
+builder.Services.AddSingleton<SampleLibrarySeeder>();
 builder.Services.AddSignalR();
 
 var app = builder.Build();
 
 app.Services.GetRequiredService<DatabaseMigrator>().Migrate();
+
+var opts = app.Services.GetRequiredService<IOptions<ChurchReaderOptions>>().Value;
+if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase) || opts.SeedOnStartup)
+{
+    await app.Services.GetRequiredService<SampleLibrarySeeder>().SeedAsync();
+}
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -50,6 +61,27 @@ app.MapGet("/api/search", async (string? q, string? bookId, int? limit, SearchRe
 
     var hits = await search.SearchAsync(q, bookId, limit ?? 25, ct);
     return Results.Ok(hits);
+});
+
+app.MapPost("/api/admin/import-book", async (BookPackageDto package, BookImportExportService svc, CancellationToken ct) =>
+{
+    await svc.ImportBookAsync(package, ct);
+    return Results.Ok(new { imported = true, bookId = package.Book.Id });
+});
+
+app.MapGet("/api/admin/export-book/{bookId}", async (string bookId, BookImportExportService svc, CancellationToken ct) =>
+{
+    var exported = await svc.ExportBookAsync(bookId, ct);
+    return exported is null ? Results.NotFound() : Results.Ok(exported);
+});
+
+app.MapGet("/api/admin/export-library", async (BookImportExportService svc, CancellationToken ct) =>
+    Results.Ok(await svc.ExportLibraryAsync(ct)));
+
+app.MapPost("/api/admin/import-library", async (LibraryBackupDto backup, BookImportExportService svc, CancellationToken ct) =>
+{
+    await svc.ImportLibraryAsync(backup, ct);
+    return Results.Ok(new { imported = true, bookCount = backup.Books.Count });
 });
 
 app.MapFallbackToFile("index.html");

@@ -6,4 +6,5 @@ public sealed class ChurchReaderOptions
 
     public string DatabasePath { get; set; } = "data/churchreader.db";
     public string AdminPin { get; set; } = "1234";
+    public bool SeedOnStartup { get; set; } = false;
 }
