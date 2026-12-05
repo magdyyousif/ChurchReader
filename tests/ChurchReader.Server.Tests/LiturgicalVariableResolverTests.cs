@@ -133,6 +133,8 @@ public sealed class LiturgicalVariableResolverTests : IDisposable
                 })));
 
         using var client = app.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { pin = "1234", deviceName = "Test Admin" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         // Update BishopName via PUT /api/profile
         var putResp = await client.PutAsJsonAsync("/api/profile", new[]
