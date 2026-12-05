@@ -1,0 +1,178 @@
+using ChurchReader.Server.Data;
+using ChurchReader.Server.Data.Models;
+
+namespace ChurchReader.Server.Calendar;
+
+public sealed record TocChunkSummary(
+    string Id,
+    int CanonicalOrder,
+    string? Label,
+    string SpeakerRole,
+    bool IsInaudible,
+    bool IsSeasonal,
+    bool MatchesActiveDate);
+
+public sealed record TocSectionNode(
+    string Id,
+    string? ParentSectionId,
+    string TitleEn,
+    string? TitleAr,
+    string? TitleCop,
+    int CanonicalOrder,
+    string? SlotKey,
+    bool IsPinnedQuickJump,
+    string? SourcePageRange,
+    bool MatchesActiveDate,
+    bool IsSelectedForSlot,
+    int RulePriority,
+    IReadOnlyList<TocChunkSummary> Chunks,
+    IReadOnlyList<TocSectionNode> Children);
+
+public sealed record EvaluatedBookToc(
+    BookRecord Book,
+    LiturgicalDayInfo LiturgicalDay,
+    IReadOnlyList<TocSectionNode> Sections);
+
+public sealed record DailyReadingItem(
+    BookRecord Book,
+    SectionRecord Section,
+    IReadOnlyList<TocChunkSummary> Chunks);
+
+public sealed class TocService(
+    LibraryRepository libraryRepository,
+    LiturgicalRuleEvaluator ruleEvaluator)
+{
+    public async Task<EvaluatedBookToc?> GetEvaluatedTocAsync(
+        string bookId,
+        LiturgicalDayInfo day,
+        string? serviceType = null,
+        CancellationToken ct = default)
+    {
+        var book = await libraryRepository.GetBookByIdAsync(bookId, ct);
+        if (book is null)
+        {
+            return null;
+        }
+
+        var sections = await libraryRepository.GetSectionsByBookAsync(bookId, ct);
+        var chunks = await libraryRepository.GetOrderedChunksForBookAsync(bookId, ct);
+        var chunksBySection = chunks
+            .GroupBy(c => c.SectionId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(c => c.CanonicalOrder).ThenBy(c => c.Id, StringComparer.Ordinal).ToList());
+
+        var childrenByParent = sections
+            .GroupBy(s => s.ParentSectionId ?? string.Empty)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(s => s.CanonicalOrder).ThenBy(s => s.Id, StringComparer.Ordinal).ToList());
+
+        List<TocSectionNode> BuildLevel(string parentKey)
+        {
+            if (!childrenByParent.TryGetValue(parentKey, out var siblings))
+            {
+                return [];
+            }
+
+            // Evaluate each sibling rule
+            var evaluated = siblings
+                .Select(sec => (Section: sec, Eval: ruleEvaluator.Evaluate(sec.LiturgicalRuleJson, day, serviceType)))
+                .ToList();
+
+            // Determine winning variant(s) per SlotKey among siblings
+            var selectedIdsBySlot = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var slotGroup in evaluated.Where(x => !string.IsNullOrWhiteSpace(x.Section.SlotKey)).GroupBy(x => x.Section.SlotKey!))
+            {
+                var matching = slotGroup.Where(x => x.Eval.Matches).ToList();
+                if (matching.Count > 0)
+                {
+                    var maxPriority = matching.Max(x => x.Eval.Priority);
+                    foreach (var winner in matching.Where(x => x.Eval.Priority == maxPriority))
+                    {
+                        selectedIdsBySlot.Add(winner.Section.Id);
+                    }
+                }
+                else
+                {
+                    // Fallback to lowest-priority/default variant in the slot so the service never has a blank slot
+                    var fallback = slotGroup.OrderBy(x => x.Eval.Priority).ThenBy(x => x.Section.CanonicalOrder).First();
+                    selectedIdsBySlot.Add(fallback.Section.Id);
+                }
+            }
+
+            var nodes = new List<TocSectionNode>(evaluated.Count);
+            foreach (var (sec, eval) in evaluated)
+            {
+                var isSelected = string.IsNullOrWhiteSpace(sec.SlotKey)
+                    ? eval.Matches
+                    : selectedIdsBySlot.Contains(sec.Id);
+
+                var secChunks = chunksBySection.GetValueOrDefault(sec.Id, [])
+                    .Select(c => new TocChunkSummary(
+                        Id: c.Id,
+                        CanonicalOrder: c.CanonicalOrder,
+                        Label: c.Label,
+                        SpeakerRole: c.SpeakerRole,
+                        IsInaudible: c.IsInaudible,
+                        IsSeasonal: c.IsSeasonal,
+                        MatchesActiveDate: ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day, serviceType).Matches))
+                    .ToList();
+
+                nodes.Add(new TocSectionNode(
+                    Id: sec.Id,
+                    ParentSectionId: sec.ParentSectionId,
+                    TitleEn: sec.TitleEn,
+                    TitleAr: sec.TitleAr,
+                    TitleCop: sec.TitleCop,
+                    CanonicalOrder: sec.CanonicalOrder,
+                    SlotKey: sec.SlotKey,
+                    IsPinnedQuickJump: sec.IsPinnedQuickJump,
+                    SourcePageRange: sec.SourcePageRange,
+                    MatchesActiveDate: eval.Matches,
+                    IsSelectedForSlot: isSelected,
+                    RulePriority: eval.Priority,
+                    Chunks: secChunks,
+                    Children: BuildLevel(sec.Id)));
+            }
+
+            return nodes;
+        }
+
+        return new EvaluatedBookToc(book, day, BuildLevel(string.Empty));
+    }
+
+    public async Task<IReadOnlyList<DailyReadingItem>> GetTodayReadingsAsync(
+        LiturgicalDayInfo day,
+        CancellationToken ct = default)
+    {
+        var books = await libraryRepository.GetBooksAsync(ct);
+        var readingBooks = books
+            .Where(b => string.Equals(b.BookType, "DailyReadings", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var results = new List<DailyReadingItem>();
+        foreach (var book in readingBooks)
+        {
+            var sections = await libraryRepository.GetSectionsByBookAsync(book.Id, ct);
+            var matchedSections = sections
+                .Where(s => !string.IsNullOrWhiteSpace(s.LiturgicalRuleJson))
+                .Select(s => (Section: s, Eval: ruleEvaluator.Evaluate(s.LiturgicalRuleJson, day)))
+                .Where(x => x.Eval.Matches)
+                .OrderByDescending(x => x.Eval.Priority)
+                .ThenBy(x => x.Section.CanonicalOrder)
+                .ToList();
+
+            foreach (var (sec, _) in matchedSections)
+            {
+                var chunks = await libraryRepository.GetChunksBySectionAsync(sec.Id, ct);
+                var summaries = chunks
+                    .Select(c => new TocChunkSummary(
+                        c.Id, c.CanonicalOrder, c.Label, c.SpeakerRole, c.IsInaudible, c.IsSeasonal, true))
+                    .ToList();
+
+                results.Add(new DailyReadingItem(book, sec, summaries));
+            }
+        }
+
+        return results;
+    }
+}
