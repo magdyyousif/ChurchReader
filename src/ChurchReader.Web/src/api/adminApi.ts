@@ -1,0 +1,169 @@
+import type { LiturgicalDayInfo, LiveStatePayload } from '../types/live';
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  controllerId?: string | null;
+  controllerName?: string | null;
+  isActiveController: boolean;
+  activeControllerId?: string | null;
+  activeControllerName?: string | null;
+}
+
+export interface BookSummary {
+  id: string;
+  titleEn: string;
+  titleAr?: string | null;
+  titleCop?: string | null;
+  bookType: string;
+  canonicalOrder: number;
+}
+
+export interface TocChunkSummary {
+  id: string;
+  canonicalOrder: number;
+  label?: string | null;
+  speakerRole: string;
+  isInaudible: boolean;
+  isSeasonal: boolean;
+  matchesActiveDate: boolean;
+}
+
+export interface TocSectionNode {
+  id: string;
+  parentSectionId?: string | null;
+  titleEn: string;
+  titleAr?: string | null;
+  titleCop?: string | null;
+  canonicalOrder: number;
+  slotKey?: string | null;
+  isPinnedQuickJump: boolean;
+  sourcePageRange?: string | null;
+  matchesActiveDate: boolean;
+  isSelectedForSlot: boolean;
+  rulePriority: number;
+  chunks: TocChunkSummary[];
+  children: TocSectionNode[];
+}
+
+export interface EvaluatedBookToc {
+  book: BookSummary;
+  liturgicalDay: LiturgicalDayInfo;
+  sections: TocSectionNode[];
+}
+
+export interface DailyReadingItem {
+  book: BookSummary;
+  section: {
+    id: string;
+    titleEn: string;
+    titleAr?: string | null;
+    sourcePageRange?: string | null;
+  };
+  chunks: TocChunkSummary[];
+}
+
+export interface SearchHit {
+  chunkId: string;
+  bookId: string;
+  bookTitleEn: string;
+  bookTitleAr?: string | null;
+  sectionId: string;
+  sectionTitleEn: string;
+  sectionTitleAr?: string | null;
+  chunkLabel?: string | null;
+  speakerRole: string;
+  snippet: string;
+}
+
+export interface QuickPinItem {
+  sectionId: string;
+  bookId: string;
+  titleEn: string;
+  titleAr?: string | null;
+  titleCop?: string | null;
+  firstChunkId?: string | null;
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init
+  });
+  if (!resp.ok) {
+    let message = `Request failed (${resp.status})`;
+    try {
+      const data = (await resp.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      // ignore non-json error body
+    }
+    const err = new Error(message) as Error & { status?: number };
+    err.status = resp.status;
+    throw err;
+  }
+  return (await resp.json()) as T;
+}
+
+export const adminApi = {
+  getAuthStatus: () => fetchJson<AuthStatusResponse>('/api/auth/me'),
+  login: (pin: string, deviceName: string) =>
+    fetchJson<AuthStatusResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ pin, deviceName })
+    }),
+  logout: () => fetchJson<{ loggedOut: boolean }>('/api/auth/logout', { method: 'POST' }),
+  takeOverControl: () => fetchJson<AuthStatusResponse>('/api/admin/take-over', { method: 'POST' }),
+
+  navigate: (chunkId: string) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/navigate', {
+      method: 'POST',
+      body: JSON.stringify({ chunkId })
+    }),
+  next: () => fetchJson<LiveStatePayload>('/api/admin/live/next', { method: 'POST' }),
+  prev: () => fetchJson<LiveStatePayload>('/api/admin/live/prev', { method: 'POST' }),
+  setMode: (mode: 'Reading' | 'Standby') =>
+    fetchJson<LiveStatePayload>('/api/admin/live/mode', {
+      method: 'POST',
+      body: JSON.stringify({ mode })
+    }),
+  setTheme: (theme: 'warm-dark' | 'warm-light') =>
+    fetchJson<LiveStatePayload>('/api/admin/live/theme', {
+      method: 'POST',
+      body: JSON.stringify({ theme })
+    }),
+  setCalendarOverride: (copticDateOverride: string | null, useVespersNextDay: boolean) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/calendar', {
+      method: 'POST',
+      body: JSON.stringify({ copticDateOverride, useVespersNextDay })
+    }),
+  setVariableOverrides: (overrides: Record<string, string>) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/variables', {
+      method: 'POST',
+      body: JSON.stringify({ overrides })
+    }),
+
+  getBooks: () => fetchJson<BookSummary[]>('/api/books'),
+  getBookToc: (bookId: string, params?: { copticDate?: string | null; vespers?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.copticDate) qs.set('copticDate', params.copticDate);
+    if (params?.vespers) qs.set('vespers', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return fetchJson<EvaluatedBookToc>(`/api/books/${encodeURIComponent(bookId)}/toc${suffix}`);
+  },
+  getTodayReadings: (params?: { copticDate?: string | null; vespers?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.copticDate) qs.set('copticDate', params.copticDate);
+    if (params?.vespers) qs.set('vespers', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return fetchJson<{ liturgicalDay: LiturgicalDayInfo; readings: DailyReadingItem[] }>(
+      `/api/calendar/today-readings${suffix}`
+    );
+  },
+  getQuickPins: () => fetchJson<QuickPinItem[]>('/api/pins'),
+  search: (q: string, bookId?: string) => {
+    const qs = new URLSearchParams({ q });
+    if (bookId) qs.set('bookId', bookId);
+    return fetchJson<SearchHit[]>(`/api/search?${qs.toString()}`);
+  }
+};
