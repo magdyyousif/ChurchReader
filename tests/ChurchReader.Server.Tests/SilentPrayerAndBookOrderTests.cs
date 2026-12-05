@@ -105,6 +105,12 @@ public sealed class SilentPrayerAndBookOrderTests : IAsyncLifetime
         var s2 = await instResp.Content.ReadFromJsonAsync<LiveStatePayload>();
         Assert.True(s2!.ShowInstructions);
         Assert.Equal("c-rubric", s2.NextChunkId);
+
+        // Turn ShowInstructions back off and verify /api/sections/sec-inst-first/first-chunk skips leading instruction chunk
+        var hideResp = await _client.PostAsJsonAsync("/api/admin/live/instructions", new { showInstructions = false });
+        hideResp.EnsureSuccessStatusCode();
+        var firstResp = await _client.GetFromJsonAsync<Dictionary<string, string>>("/api/sections/sec-a/first-chunk");
+        Assert.Equal("c-1", firstResp!["chunkId"]);
     }
 
     [Fact]

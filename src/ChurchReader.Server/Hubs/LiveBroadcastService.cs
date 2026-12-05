@@ -273,18 +273,23 @@ public sealed class LiveBroadcastService
 
     public async Task<IReadOnlyList<QuickPinItem>> GetQuickPinsAsync(CancellationToken ct = default)
     {
+        var state = await _liveStateRepo.GetAsync(ct);
         var pinned = await _libraryRepo.GetPinnedSectionsAsync(ct);
         var items = new List<QuickPinItem>(pinned.Count);
         foreach (var sec in pinned)
         {
             var chunks = await _libraryRepo.GetChunksBySectionAsync(sec.Id, ct);
+            var first = chunks.FirstOrDefault(c =>
+                            (state.ShowSilentPrayers || !c.IsInaudible) &&
+                            (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                        ?? chunks.FirstOrDefault();
             items.Add(new QuickPinItem(
                 SectionId: sec.Id,
                 BookId: sec.BookId,
                 TitleEn: sec.TitleEn,
                 TitleAr: sec.TitleAr,
                 TitleCop: sec.TitleCop,
-                FirstChunkId: chunks.FirstOrDefault()?.Id));
+                FirstChunkId: first?.Id));
         }
         return items;
     }

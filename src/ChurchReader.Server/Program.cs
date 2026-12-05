@@ -213,10 +213,18 @@ app.MapGet("/api/live", async (LiveBroadcastService live, CancellationToken ct) 
 app.MapGet("/api/pins", async (LiveBroadcastService live, CancellationToken ct) =>
     Results.Ok(await live.GetQuickPinsAsync(ct)));
 
-app.MapGet("/api/sections/{sectionId}/first-chunk", async (string sectionId, LibraryRepository repo, CancellationToken ct) =>
+app.MapGet("/api/sections/{sectionId}/first-chunk", async (
+    string sectionId,
+    LibraryRepository repo,
+    LiveStateRepository liveStateRepo,
+    CancellationToken ct) =>
 {
     var chunks = await repo.GetChunksBySectionAsync(sectionId, ct);
-    var first = chunks.FirstOrDefault();
+    var state = await liveStateRepo.GetAsync(ct);
+    var first = chunks.FirstOrDefault(c =>
+                    (state.ShowSilentPrayers || !c.IsInaudible) &&
+                    (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                ?? chunks.FirstOrDefault();
     return first is null ? Results.NotFound() : Results.Ok(new { sectionId, chunkId = first.Id, label = first.Label });
 });
 

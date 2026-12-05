@@ -61,14 +61,6 @@ export function AdminPage({
     }
   }, [disableNetwork, initialAuth, refreshAuth]);
 
-  useEffect(() => {
-    if (disableNetwork || initialQuickPins !== undefined || !auth?.authenticated) return;
-    adminApi
-      .getQuickPins()
-      .then(setQuickPins)
-      .catch(() => {});
-  }, [disableNetwork, initialQuickPins, auth?.authenticated]);
-
   const { state, readerCount, status } = useLiveReader({
     role: 'admin',
     initialState: initialLiveState,
@@ -89,6 +81,14 @@ export function AdminPage({
       });
     }
   });
+
+  useEffect(() => {
+    if (disableNetwork || initialQuickPins !== undefined || !auth?.authenticated) return;
+    adminApi
+      .getQuickPins()
+      .then(setQuickPins)
+      .catch(() => {});
+  }, [disableNetwork, initialQuickPins, auth?.authenticated, state?.showInstructions, state?.showSilentPrayers]);
 
   useEffect(() => {
     if (!state) return;
@@ -279,6 +279,7 @@ export function AdminPage({
             activeChunkId={state?.chunk?.id}
             copticDateOverride={state?.copticDateOverride}
             useVespersNextDay={Boolean(state?.useVespersNextDay)}
+            showInstructions={Boolean(state?.showInstructions)}
             canControl={canControl}
             busy={busy}
             onSelectChunk={handleJumpToChunk}
