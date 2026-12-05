@@ -102,6 +102,16 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    public async Task<bool> SetSectionPinAsync(string sectionId, bool isPinned, CancellationToken ct = default)
+    {
+        await using var conn = connectionFactory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Section SET IsPinnedQuickJump = $pinned WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$pinned", isPinned ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", sectionId);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
     public async Task<IReadOnlyList<SectionRecord>> GetSectionsByBookAsync(string bookId, CancellationToken ct = default)
     {
         await using var conn = connectionFactory.CreateConnection();

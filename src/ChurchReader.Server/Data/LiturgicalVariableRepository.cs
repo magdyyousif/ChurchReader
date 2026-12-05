@@ -96,4 +96,27 @@ public sealed class LiturgicalVariableRepository(ISqliteConnectionFactory connec
         cmd.Parameters.AddWithValue("$ar", (object?)entry.ValueAr ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    public async Task UpdateVariableOptionAsync(LiturgicalVariableOptionRecord opt, CancellationToken ct = default)
+    {
+        await using var conn = connectionFactory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE LiturgicalVariableOption
+            SET Priority = $priority,
+                LiturgicalRuleJson = $rule,
+                ValueEn = $en,
+                ValueCop = $cop,
+                ValueAr = $ar
+            WHERE Id = $id AND VariableKey = $varKey;
+            """;
+        cmd.Parameters.AddWithValue("$id", opt.Id);
+        cmd.Parameters.AddWithValue("$varKey", opt.VariableKey);
+        cmd.Parameters.AddWithValue("$priority", opt.Priority);
+        cmd.Parameters.AddWithValue("$rule", (object?)opt.LiturgicalRuleJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$en", (object?)opt.ValueEn ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$cop", (object?)opt.ValueCop ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$ar", (object?)opt.ValueAr ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 }

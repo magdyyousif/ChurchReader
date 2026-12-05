@@ -469,13 +469,42 @@ app.MapGet("/api/profile", async (LiturgicalVariableRepository repo, Cancellatio
 app.MapPut("/api/profile", async (
     ChurchReader.Server.Data.Models.ChurchProfileEntry[] entries,
     LiturgicalVariableRepository repo,
+    LiveStateRepository liveStateRepo,
+    LiveBroadcastService broadcast,
     CancellationToken ct) =>
 {
     foreach (var entry in entries)
     {
         await repo.UpsertChurchProfileEntryAsync(entry, ct);
     }
+    await liveStateRepo.UpdateAsync(s => s, ct);
+    await broadcast.BroadcastCurrentSnapshotAsync(ct);
     return Results.Ok(await repo.GetChurchProfileAsync(ct));
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/variables/{key}/options/{optionId}", async (
+    string key,
+    string optionId,
+    ChurchReader.Server.Data.Models.LiturgicalVariableOptionRecord opt,
+    LiturgicalVariableRepository repo,
+    LiveStateRepository liveStateRepo,
+    LiveBroadcastService broadcast,
+    CancellationToken ct) =>
+{
+    await repo.UpdateVariableOptionAsync(opt with { Id = optionId, VariableKey = key }, ct);
+    await liveStateRepo.UpdateAsync(s => s, ct);
+    await broadcast.BroadcastCurrentSnapshotAsync(ct);
+    return Results.Ok(new { updated = true });
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/sections/{sectionId}/pin", async (
+    string sectionId,
+    SetSectionPinRequest req,
+    LibraryRepository repo,
+    CancellationToken ct) =>
+{
+    var ok = await repo.SetSectionPinAsync(sectionId, req.IsPinnedQuickJump, ct);
+    return ok ? Results.Ok(new { sectionId, req.IsPinnedQuickJump }) : Results.NotFound();
 }).RequireAuthorization("Admin");
 
 app.MapGet("/api/chunks/{chunkId}/resolved", async (

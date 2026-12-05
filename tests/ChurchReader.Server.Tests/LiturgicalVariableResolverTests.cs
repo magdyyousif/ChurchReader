@@ -149,6 +149,20 @@ public sealed class LiturgicalVariableResolverTests : IDisposable
         var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
         var verseEn = json.GetProperty("chunk").GetProperty("blocks")[1].GetProperty("en").GetString();
         Assert.Contains("was born", verseEn!);
+
+        // Verify updating BishopName immediately resolves inside live state without editing chunks
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/admin/live/navigate", new { chunkId = "euch-basil-fathers-01" })).StatusCode);
+        var liveBefore = await client.GetFromJsonAsync<JsonElement>("/api/live");
+        Assert.Contains("Bishop Abba David", liveBefore.GetProperty("chunk").GetProperty("blocks")[0].GetProperty("en").GetString()!);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/profile", new[]
+        {
+            new ChurchProfileEntry("BishopName", "Metropolitan Abba Serapion", "Ⲁⲃⲃⲁ Ⲥⲉⲣⲁⲡⲓⲱⲛ", "الأنبا سيرابيون")
+        })).StatusCode);
+
+        var liveAfter = await client.GetFromJsonAsync<JsonElement>("/api/live");
+        Assert.Contains("Metropolitan Abba Serapion", liveAfter.GetProperty("chunk").GetProperty("blocks")[0].GetProperty("en").GetString()!);
+        Assert.True(liveAfter.GetProperty("revision").GetInt32() > liveBefore.GetProperty("revision").GetInt32());
     }
 
     public void Dispose()
