@@ -1,0 +1,367 @@
+import { useEffect, useState } from 'react';
+import {
+  adminApi,
+  type BookSummary,
+  type DailyReadingItem,
+  type EvaluatedBookToc,
+  type SearchHit,
+  type TocSectionNode
+} from '../api/adminApi';
+
+interface TocAndSearchPanelProps {
+  activeTab: 'toc' | 'search';
+  onTabChange: (tab: 'toc' | 'search') => void;
+  activeChunkId?: string | null;
+  copticDateOverride?: string | null;
+  useVespersNextDay: boolean;
+  canControl: boolean;
+  busy: boolean;
+  onSelectChunk: (chunkId: string) => void;
+  initialBooks?: BookSummary[];
+  initialToc?: EvaluatedBookToc | null;
+  initialReadings?: DailyReadingItem[];
+  disableNetwork?: boolean;
+}
+
+interface GroupedSlotEntry {
+  kind: 'single' | 'slot';
+  slotKey?: string;
+  nodes: TocSectionNode[];
+}
+
+function groupSiblingsBySlot(nodes: TocSectionNode[]): GroupedSlotEntry[] {
+  const result: GroupedSlotEntry[] = [];
+  const emittedSlots = new Set<string>();
+
+  for (const node of nodes) {
+    if (!node.slotKey) {
+      result.push({ kind: 'single', nodes: [node] });
+    } else if (!emittedSlots.has(node.slotKey)) {
+      emittedSlots.add(node.slotKey);
+      const group = nodes.filter((n) => n.slotKey === node.slotKey);
+      result.push({ kind: 'slot', slotKey: node.slotKey, nodes: group });
+    }
+  }
+  return result;
+}
+
+function renderHighlightedSnippet(snippet: string) {
+  // Safely render <mark>...</mark> returned by SQLite FTS5 snippet() without dangerouslySetInnerHTML
+  const parts = snippet.split(/(<mark>.*?<\/mark>)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('<mark>') && part.endsWith('</mark>')) {
+      return <mark key={i}>{part.slice(6, -7)}</mark>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+export function TocAndSearchPanel({
+  activeTab,
+  onTabChange,
+  activeChunkId,
+  copticDateOverride,
+  useVespersNextDay,
+  canControl,
+  busy,
+  onSelectChunk,
+  initialBooks,
+  initialToc,
+  initialReadings,
+  disableNetwork = false
+}: TocAndSearchPanelProps) {
+  const [books, setBooks] = useState<BookSummary[]>(initialBooks ?? []);
+  const [selectedBookId, setSelectedBookId] = useState<string>(initialBooks?.[0]?.id ?? initialToc?.book.id ?? '');
+  const [toc, setToc] = useState<EvaluatedBookToc | null>(initialToc ?? null);
+  const [readings, setReadings] = useState<DailyReadingItem[]>(initialReadings ?? []);
+  const [expandedOtherSlots, setExpandedOtherSlots] = useState<Record<string, boolean>>({});
+
+  // Search state
+  const [query, setQuery] = useState('');
+  const [searchBookFilter, setSearchBookFilter] = useState('');
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Load books list
+  useEffect(() => {
+    if (disableNetwork || initialBooks !== undefined) return;
+    adminApi
+      .getBooks()
+      .then((list) => {
+        setBooks(list);
+        setSelectedBookId((prev) => prev || list[0]?.id || '');
+      })
+      .catch(() => {});
+  }, [disableNetwork, initialBooks]);
+
+  // Load evaluated TOC whenever selectedBookId or active Coptic date changes
+  useEffect(() => {
+    if (disableNetwork || !selectedBookId) return;
+    if (initialToc && initialToc.book.id === selectedBookId && !copticDateOverride && !useVespersNextDay) {
+      return;
+    }
+    adminApi
+      .getBookToc(selectedBookId, {
+        copticDate: copticDateOverride ?? undefined,
+        vespers: useVespersNextDay
+      })
+      .then(setToc)
+      .catch(() => {});
+  }, [disableNetwork, selectedBookId, copticDateOverride, useVespersNextDay, initialToc]);
+
+  // Load Today's Readings whenever active Coptic date changes
+  useEffect(() => {
+    if (disableNetwork || initialReadings !== undefined) return;
+    adminApi
+      .getTodayReadings({
+        copticDate: copticDateOverride ?? undefined,
+        vespers: useVespersNextDay
+      })
+      .then((res) => setReadings(res.readings))
+      .catch(() => {});
+  }, [disableNetwork, copticDateOverride, useVespersNextDay, initialReadings]);
+
+  // Debounced live multilingual search
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await adminApi.search(trimmed, searchBookFilter || undefined);
+        setHits(res);
+      } catch {
+        setHits([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [query, searchBookFilter]);
+
+  const toggleOtherSlot = (slotKey: string) => {
+    setExpandedOtherSlots((prev) => ({ ...prev, [slotKey]: !prev[slotKey] }));
+  };
+
+  const renderSectionNode = (node: TocSectionNode, depth: number) => {
+    const groupedChildren = groupSiblingsBySlot(node.children);
+
+    return (
+      <div
+        key={node.id}
+        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)}`}
+        data-section-id={node.id}
+      >
+        <div className="cr-toc-section-title">
+          <span>{node.titleEn}</span>
+          {node.titleAr && (
+            <span className="cr-toc-title-ar" dir="rtl">
+              {node.titleAr}
+            </span>
+          )}
+        </div>
+
+        {node.chunks.length > 0 && (
+          <div className="cr-toc-chunks">
+            {node.chunks.map((ch) => {
+              const isActive = ch.id === activeChunkId;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className={`cr-toc-chunk-btn ${isActive ? 'is-active' : ''}`}
+                  disabled={!canControl || busy}
+                  onClick={() => onSelectChunk(ch.id)}
+                  data-testid={`toc-chunk-${ch.id}`}
+                >
+                  <span className="cr-toc-chunk-speaker">{ch.speakerRole !== 'None' ? ch.speakerRole : '·'}</span>
+                  <span className="cr-toc-chunk-label">{ch.label || ch.id}</span>
+                  {ch.isInaudible && <span className="cr-mini-tag">Silent</span>}
+                  {ch.isSeasonal && <span className="cr-mini-tag cr-mini-seasonal">Seasonal</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {groupedChildren.length > 0 && (
+          <div className="cr-toc-children">
+            {groupedChildren.map((entry, idx) => {
+              if (entry.kind === 'single') {
+                return renderSectionNode(entry.nodes[0], depth + 1);
+              }
+
+              const slotKey = entry.slotKey ?? `slot-${idx}`;
+              const activeVariants = entry.nodes.filter((n) => n.isSelectedForSlot);
+              const otherVariants = entry.nodes.filter((n) => !n.isSelectedForSlot);
+              const isExpanded = Boolean(expandedOtherSlots[slotKey]);
+
+              return (
+                <div key={slotKey} className="cr-toc-slot-group" data-testid={`slot-group-${slotKey}`}>
+                  {activeVariants.map((v) => renderSectionNode(v, depth + 1))}
+
+                  {otherVariants.length > 0 && (
+                    <div className="cr-other-seasons">
+                      <button
+                        type="button"
+                        className="cr-other-seasons-toggle"
+                        onClick={() => toggleOtherSlot(slotKey)}
+                        data-testid={`other-seasons-toggle-${slotKey}`}
+                      >
+                        {isExpanded ? '▾' : '▸'} Other Seasons ({otherVariants.length})
+                      </button>
+                      {isExpanded && (
+                        <div className="cr-other-seasons-list">
+                          {otherVariants.map((v) => renderSectionNode(v, depth + 1))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <aside className="cr-nav-panel" aria-label="Book table of contents and search" data-testid="toc-search-panel">
+      <div className="cr-nav-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'toc'}
+          className={`cr-nav-tab ${activeTab === 'toc' ? 'is-active' : ''}`}
+          onClick={() => onTabChange('toc')}
+          data-testid="tab-toc"
+        >
+          📖 Ordered TOC
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'search'}
+          className={`cr-nav-tab ${activeTab === 'search' ? 'is-active' : ''}`}
+          onClick={() => onTabChange('search')}
+          data-testid="tab-search"
+        >
+          🔍 Search
+        </button>
+      </div>
+
+      {activeTab === 'toc' ? (
+        <div className="cr-toc-body">
+          {/* 1-Tap Today's Readings Shortcut */}
+          {readings.length > 0 && (
+            <div className="cr-today-readings" data-testid="today-readings-card">
+              <div className="cr-eyebrow">Today&apos;s Readings</div>
+              {readings.map((item) => {
+                const firstChunk = item.chunks[0];
+                return (
+                  <button
+                    key={item.section.id}
+                    type="button"
+                    className="cr-reading-btn"
+                    disabled={!canControl || busy || !firstChunk}
+                    onClick={() => firstChunk && onSelectChunk(firstChunk.id)}
+                    data-testid={`today-reading-${item.section.id}`}
+                  >
+                    <span>{item.section.titleEn}</span>
+                    {item.section.titleAr && (
+                      <span className="cr-toc-title-ar" dir="rtl">
+                        {item.section.titleAr}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Book Selector */}
+          <label className="cr-field cr-book-select-field">
+            <span>Prayer Book</span>
+            <select
+              value={selectedBookId}
+              onChange={(e) => setSelectedBookId(e.target.value)}
+              data-testid="book-selector"
+            >
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.titleEn}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Canonical Section Tree */}
+          <div className="cr-toc-tree" data-testid="toc-tree">
+            {toc ? (
+              groupSiblingsBySlot(toc.sections).map((entry) =>
+                entry.nodes.map((node) => renderSectionNode(node, 0))
+              )
+            ) : (
+              <p className="cr-muted">Loading table of contents…</p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="cr-search-body" data-testid="search-panel">
+          <input
+            type="search"
+            className="cr-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search English, Arabic (بدون تشكيل), or Coptic…"
+            data-testid="search-input"
+          />
+
+          <select
+            className="cr-search-book-filter"
+            value={searchBookFilter}
+            onChange={(e) => setSearchBookFilter(e.target.value)}
+            aria-label="Filter by book"
+          >
+            <option value="">All Books</option>
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.titleEn}
+              </option>
+            ))}
+          </select>
+
+          <div className="cr-search-results" data-testid="search-results">
+            {searching && <p className="cr-muted">Searching…</p>}
+            {!searching && query.trim() && hits.length === 0 && (
+              <p className="cr-muted">No matching prayers found.</p>
+            )}
+            {hits.map((hit) => (
+              <button
+                key={hit.chunkId}
+                type="button"
+                className="cr-search-hit"
+                disabled={!canControl || busy}
+                onClick={() => onSelectChunk(hit.chunkId)}
+                data-testid={`search-hit-${hit.chunkId}`}
+              >
+                <div className="cr-hit-meta">
+                  <strong>{hit.sectionTitleEn}</strong>
+                  <span className="cr-muted"> · {hit.bookTitleEn}</span>
+                </div>
+                <div className="cr-hit-snippet">{renderHighlightedSnippet(hit.snippet)}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
