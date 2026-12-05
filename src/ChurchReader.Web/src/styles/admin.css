@@ -780,11 +780,64 @@
 .cr-toc-section-title {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
   font-size: 0.86rem;
   font-weight: 600;
   color: #ded1bf;
+}
+
+.cr-toc-section-toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.45rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cr-toc-section-toggle:hover {
+  background: rgba(212, 163, 89, 0.1);
+}
+
+.cr-toc-title-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.cr-toc-chevron {
+  display: inline-block;
+  width: 0.9rem;
+  text-align: center;
+  color: var(--cr-accent);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.cr-toc-live-dot {
+  color: #4ade80;
+  font-size: 0.65rem;
+  flex-shrink: 0;
+}
+
+.cr-toc-count {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--cr-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+}
+
+.cr-toc-controls-row {
+  display: flex;
+  gap: 0.45rem;
+  margin-bottom: 0.45rem;
 }
 
 .cr-toc-title-ar {

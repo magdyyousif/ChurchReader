@@ -45,6 +45,24 @@ function groupSiblingsBySlot(nodes: TocSectionNode[]): GroupedSlotEntry[] {
   return result;
 }
 
+function collectAllSectionIds(nodes: TocSectionNode[]): string[] {
+  const ids: string[] = [];
+  const walk = (list: TocSectionNode[]) => {
+    for (const n of list) {
+      ids.push(n.id);
+      walk(n.children);
+    }
+  };
+  walk(nodes);
+  return ids;
+}
+
+function sectionContainsChunk(node: TocSectionNode, chunkId?: string | null): boolean {
+  if (!chunkId) return false;
+  if (node.chunks.some((c) => c.id === chunkId)) return true;
+  return node.children.some((child) => sectionContainsChunk(child, chunkId));
+}
+
 function renderHighlightedSnippet(snippet: string) {
   // Safely render <mark>...</mark> returned by SQLite FTS5 snippet() without dangerouslySetInnerHTML
   const parts = snippet.split(/(<mark>.*?<\/mark>)/g);
@@ -74,6 +92,7 @@ export function TocAndSearchPanel({
   const [selectedBookId, setSelectedBookId] = useState<string>(initialBooks?.[0]?.id ?? initialToc?.book.id ?? '');
   const [toc, setToc] = useState<EvaluatedBookToc | null>(initialToc ?? null);
   const [readings, setReadings] = useState<DailyReadingItem[]>(initialReadings ?? []);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [expandedOtherSlots, setExpandedOtherSlots] = useState<Record<string, boolean>>({});
   const [groupSeasonalSlots, setGroupSeasonalSlots] = useState(false);
 
@@ -146,36 +165,78 @@ export function TocAndSearchPanel({
     return () => window.clearTimeout(timer);
   }, [query, searchBookFilter]);
 
+  const toggleSection = (sectionId: string) => {
+    setExpandedSections((prev) => ({ ...prev, [sectionId]: !prev[sectionId] }));
+  };
+
+  const collapseAllSections = () => {
+    setExpandedSections({});
+    setExpandedOtherSlots({});
+  };
+
+  const expandAllSections = () => {
+    if (!toc) return;
+    const next: Record<string, boolean> = {};
+    for (const id of collectAllSectionIds(toc.sections)) {
+      next[id] = true;
+    }
+    setExpandedSections(next);
+  };
+
+  const hasAnyExpanded = Object.values(expandedSections).some(Boolean);
+
   const toggleOtherSlot = (slotKey: string) => {
     setExpandedOtherSlots((prev) => ({ ...prev, [slotKey]: !prev[slotKey] }));
   };
 
   const renderSectionNode = (node: TocSectionNode, depth: number) => {
     const groupedChildren = groupSeasonalSlots ? groupSiblingsBySlot(node.children) : null;
+    const hasContent = node.chunks.length > 0 || node.children.length > 0;
+    const isExpanded = Boolean(expandedSections[node.id]);
+    const hasLiveChunk = sectionContainsChunk(node, activeChunkId);
+    const countBadge =
+      node.children.length > 0
+        ? `${node.children.length}`
+        : node.chunks.length > 0
+          ? `${node.chunks.length}`
+          : null;
 
     return (
       <div
         key={node.id}
-        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)}`}
+        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)} ${hasLiveChunk ? 'has-live-chunk' : ''}`}
         data-section-id={node.id}
       >
-        <div className="cr-toc-section-title">
-          <span>
-            {node.titleEn}
-            {node.slotKey && node.isSelectedForSlot && (
-              <span className="cr-mini-tag cr-mini-seasonal" style={{ marginLeft: '0.45rem' }}>
-                ★ Today
+        <button
+          type="button"
+          className="cr-toc-section-title cr-toc-section-toggle"
+          aria-expanded={hasContent ? isExpanded : undefined}
+          onClick={() => hasContent && toggleSection(node.id)}
+          data-testid={`toc-toggle-${node.id}`}
+        >
+          <span className="cr-toc-title-left">
+            <span className="cr-toc-chevron" aria-hidden="true">
+              {hasContent ? (isExpanded ? '▾' : '▸') : '·'}
+            </span>
+            {hasLiveChunk && (
+              <span className="cr-toc-live-dot" title="Contains currently live prayer" aria-hidden="true">
+                ●
               </span>
             )}
+            <span>{node.titleEn}</span>
+            {node.slotKey && node.isSelectedForSlot && (
+              <span className="cr-mini-tag cr-mini-seasonal">★ Today</span>
+            )}
+            {countBadge && <span className="cr-toc-count">{countBadge}</span>}
           </span>
           {node.titleAr && (
             <span className="cr-toc-title-ar" dir="rtl">
               {node.titleAr}
             </span>
           )}
-        </div>
+        </button>
 
-        {node.chunks.length > 0 && (
+        {isExpanded && node.chunks.length > 0 && (
           <div className="cr-toc-chunks">
             {node.chunks.map((ch) => {
               const isActive = ch.id === activeChunkId;
@@ -198,7 +259,7 @@ export function TocAndSearchPanel({
           </div>
         )}
 
-        {node.children.length > 0 && (
+        {isExpanded && node.children.length > 0 && (
           <div className="cr-toc-children">
             {groupedChildren
               ? groupedChildren.map((entry, idx) => {
@@ -209,7 +270,7 @@ export function TocAndSearchPanel({
                   const slotKey = entry.slotKey ?? `slot-${idx}`;
                   const activeVariants = entry.nodes.filter((n) => n.isSelectedForSlot);
                   const otherVariants = entry.nodes.filter((n) => !n.isSelectedForSlot);
-                  const isExpanded = Boolean(expandedOtherSlots[slotKey]);
+                  const isSlotExpanded = Boolean(expandedOtherSlots[slotKey]);
 
                   return (
                     <div key={slotKey} className="cr-toc-slot-group" data-testid={`slot-group-${slotKey}`}>
@@ -223,9 +284,9 @@ export function TocAndSearchPanel({
                             onClick={() => toggleOtherSlot(slotKey)}
                             data-testid={`other-seasons-toggle-${slotKey}`}
                           >
-                            {isExpanded ? '▾' : '▸'} Other Seasons ({otherVariants.length})
+                            {isSlotExpanded ? '▾' : '▸'} Other Seasons ({otherVariants.length})
                           </button>
-                          {isExpanded && (
+                          {isSlotExpanded && (
                             <div className="cr-other-seasons-list">
                               {otherVariants.map((v) => renderSectionNode(v, depth + 1))}
                             </div>
@@ -296,12 +357,16 @@ export function TocAndSearchPanel({
             </div>
           )}
 
-          {/* Book Selector & Exact Book Order Toggle */}
+          {/* Book Selector & Collapsible Controls */}
           <label className="cr-field cr-book-select-field">
             <span>Prayer Book</span>
             <select
               value={selectedBookId}
-              onChange={(e) => setSelectedBookId(e.target.value)}
+              onChange={(e) => {
+                setSelectedBookId(e.target.value);
+                setExpandedSections({});
+                setExpandedOtherSlots({});
+              }}
               data-testid="book-selector"
             >
               {books.map((b) => (
@@ -311,6 +376,27 @@ export function TocAndSearchPanel({
               ))}
             </select>
           </label>
+
+          <div className="cr-toc-controls-row">
+            <button
+              type="button"
+              className="cr-btn cr-btn-sm cr-btn-ghost"
+              disabled={!hasAnyExpanded}
+              onClick={collapseAllSections}
+              data-testid="toc-collapse-all-btn"
+            >
+              Collapse All
+            </button>
+            <button
+              type="button"
+              className="cr-btn cr-btn-sm cr-btn-ghost"
+              disabled={!toc}
+              onClick={expandAllSections}
+              data-testid="toc-expand-all-btn"
+            >
+              Expand All
+            </button>
+          </div>
 
           <label className="cr-checkbox-inline" style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.45rem', alignItems: 'center', fontSize: '0.84rem' }}>
             <input
