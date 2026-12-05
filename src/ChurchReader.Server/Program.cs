@@ -1,3 +1,4 @@
+using ChurchReader.Server.Calendar;
 using ChurchReader.Server.Data;
 using ChurchReader.Server.Data.ImportExport;
 using ChurchReader.Server.Data.Search;
@@ -15,6 +16,7 @@ builder.Services.AddSingleton<LiveStateRepository>();
 builder.Services.AddSingleton<SearchRepository>();
 builder.Services.AddSingleton<BookImportExportService>();
 builder.Services.AddSingleton<SampleLibrarySeeder>();
+builder.Services.AddSingleton<CopticCalendarService>();
 builder.Services.AddSignalR();
 
 var app = builder.Build();
@@ -82,6 +84,24 @@ app.MapPost("/api/admin/import-library", async (LibraryBackupDto backup, BookImp
 {
     await svc.ImportLibraryAsync(backup, ct);
     return Results.Ok(new { imported = true, bookCount = backup.Books.Count });
+});
+
+app.MapGet("/api/calendar/day", (string? date, string? copticDate, bool? vespers, CopticCalendarService cal) =>
+{
+    if (!string.IsNullOrWhiteSpace(copticDate))
+    {
+        if (!CopticDate.TryParseIso(copticDate, out var parsedCoptic))
+        {
+            return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD (e.g. 1743-04-29)." });
+        }
+        return Results.Ok(cal.GetLiturgicalDayForCopticDate(parsedCoptic));
+    }
+
+    var targetDate = !string.IsNullOrWhiteSpace(date) && DateOnly.TryParse(date, out var parsed)
+        ? parsed
+        : DateOnly.FromDateTime(DateTime.Now);
+
+    return Results.Ok(cal.GetLiturgicalDay(targetDate, vespers ?? false));
 });
 
 app.MapFallbackToFile("index.html");
