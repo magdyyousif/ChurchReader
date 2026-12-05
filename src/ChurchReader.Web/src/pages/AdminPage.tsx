@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminApi, type AuthStatusResponse, type QuickPinItem } from '../api/adminApi';
+import {
+  adminApi,
+  type AuthStatusResponse,
+  type BookSummary,
+  type DailyReadingItem,
+  type EvaluatedBookToc,
+  type QuickPinItem
+} from '../api/adminApi';
 import { AdminLoginScreen } from '../components/AdminLoginScreen';
 import { AdminStatusBanner } from '../components/AdminStatusBanner';
+import { CopticCalendarBar } from '../components/CopticCalendarBar';
 import { LiveOperatingDeck } from '../components/LiveOperatingDeck';
+import { TocAndSearchPanel } from '../components/TocAndSearchPanel';
 import { useLiveReader } from '../hooks/useLiveReader';
 import type { LiveStatePayload } from '../types/live';
 
@@ -10,6 +19,9 @@ interface AdminPageProps {
   initialAuth?: AuthStatusResponse | null;
   initialLiveState?: LiveStatePayload | null;
   initialQuickPins?: QuickPinItem[];
+  initialBooks?: BookSummary[];
+  initialToc?: EvaluatedBookToc | null;
+  initialReadings?: DailyReadingItem[];
   disableNetwork?: boolean;
 }
 
@@ -17,6 +29,9 @@ export function AdminPage({
   initialAuth = null,
   initialLiveState = null,
   initialQuickPins,
+  initialBooks,
+  initialToc,
+  initialReadings,
   disableNetwork = false
 }: AdminPageProps) {
   const [auth, setAuth] = useState<AuthStatusResponse | null>(initialAuth);
@@ -25,6 +40,8 @@ export function AdminPage({
   const [notice, setNotice] = useState<string | null>(null);
   const [quickPins, setQuickPins] = useState<QuickPinItem[]>(initialQuickPins ?? []);
   const [jumpHistory, setJumpHistory] = useState<string[]>([]);
+  const [navTab, setNavTab] = useState<'toc' | 'search'>('toc');
+  const [mobilePane, setMobilePane] = useState<'deck' | 'nav'>('deck');
 
   const refreshAuth = useCallback(async () => {
     if (disableNetwork) return;
@@ -125,6 +142,7 @@ export function AdminPage({
         setJumpHistory((prev) => [...prev.slice(-19), currentId]);
       }
       await adminApi.navigate(targetChunkId);
+      setMobilePane('deck');
     });
 
   const handleJumpToSection = (sectionId: string) =>
@@ -135,6 +153,7 @@ export function AdminPage({
         setJumpHistory((prev) => [...prev.slice(-19), currentId]);
       }
       await adminApi.navigate(first.chunkId);
+      setMobilePane('deck');
     });
 
   const handleReturn = () => {
@@ -152,6 +171,10 @@ export function AdminPage({
   const handleToggleTheme = () => {
     const nextTheme = state?.theme === 'warm-light' ? 'warm-dark' : 'warm-light';
     void runAction(() => adminApi.setTheme(nextTheme));
+  };
+
+  const handleUpdateCalendar = (copticDateOverride: string | null, useVespersNextDay: boolean) => {
+    void runAction(() => adminApi.setCalendarOverride(copticDateOverride, useVespersNextDay));
   };
 
   const handleOverrideVariable = (key: string, optionId: string | null) => {
@@ -189,6 +212,15 @@ export function AdminPage({
         onLogout={handleLogout}
       />
 
+      <CopticCalendarBar
+        liturgicalDay={state?.liturgicalDay}
+        copticDateOverride={state?.copticDateOverride}
+        useVespersNextDay={Boolean(state?.useVespersNextDay)}
+        canControl={canControl}
+        busy={busy}
+        onUpdateCalendar={handleUpdateCalendar}
+      />
+
       {notice && (
         <div className="cr-admin-notice" role="status" data-testid="admin-notice">
           <span>{notice}</span>
@@ -198,29 +230,79 @@ export function AdminPage({
         </div>
       )}
 
-      <main className="cr-admin-main">
-        {!canControl && (
-          <div className="cr-observe-callout" data-testid="observe-mode-callout">
-            Live controls are locked while <strong>{auth.activeControllerName || 'another admin'}</strong> leads the
-            service. Tap <strong>Take Over Control</strong> above to lead from this device.
-          </div>
-        )}
+      {/* Mobile Pane Switcher (<960px) */}
+      <div className="cr-mobile-switcher" role="tablist" aria-label="Workspace view">
+        <button
+          type="button"
+          className={`cr-mobile-tab ${mobilePane === 'deck' ? 'is-active' : ''}`}
+          onClick={() => setMobilePane('deck')}
+        >
+          Live Deck
+        </button>
+        <button
+          type="button"
+          className={`cr-mobile-tab ${mobilePane === 'nav' && navTab === 'toc' ? 'is-active' : ''}`}
+          onClick={() => {
+            setNavTab('toc');
+            setMobilePane('nav');
+          }}
+        >
+          Books &amp; TOC
+        </button>
+        <button
+          type="button"
+          className={`cr-mobile-tab ${mobilePane === 'nav' && navTab === 'search' ? 'is-active' : ''}`}
+          onClick={() => {
+            setNavTab('search');
+            setMobilePane('nav');
+          }}
+        >
+          Search
+        </button>
+      </div>
 
-        <LiveOperatingDeck
-          state={state}
-          canControl={canControl}
-          busy={busy}
-          quickPins={quickPins}
-          jumpBackCount={jumpHistory.length}
-          onPrev={() => void runAction(() => adminApi.prev())}
-          onNext={() => void runAction(() => adminApi.next())}
-          onReturn={handleReturn}
-          onJumpToChunk={handleJumpToChunk}
-          onJumpToSection={handleJumpToSection}
-          onToggleMode={handleToggleMode}
-          onToggleTheme={handleToggleTheme}
-          onOverrideVariable={handleOverrideVariable}
-        />
+      <main className={`cr-admin-layout cr-mobile-show-${mobilePane}`}>
+        <div className="cr-admin-sidebar-col">
+          <TocAndSearchPanel
+            activeTab={navTab}
+            onTabChange={setNavTab}
+            activeChunkId={state?.chunk?.id}
+            copticDateOverride={state?.copticDateOverride}
+            useVespersNextDay={Boolean(state?.useVespersNextDay)}
+            canControl={canControl}
+            busy={busy}
+            onSelectChunk={handleJumpToChunk}
+            initialBooks={initialBooks}
+            initialToc={initialToc}
+            initialReadings={initialReadings}
+            disableNetwork={disableNetwork}
+          />
+        </div>
+
+        <div className="cr-admin-deck-col">
+          {!canControl && (
+            <div className="cr-observe-callout" data-testid="observe-mode-callout">
+              Live controls are locked while <strong>{auth.activeControllerName || 'another admin'}</strong> leads the
+              service. Tap <strong>Take Over Control</strong> above to lead from this device.
+            </div>
+          )}
+
+          <LiveOperatingDeck
+            state={state}
+            canControl={canControl}
+            busy={busy}
+            quickPins={quickPins}
+            jumpBackCount={jumpHistory.length}
+            onPrev={() => void runAction(() => adminApi.prev())}
+            onNext={() => void runAction(() => adminApi.next())}
+            onReturn={handleReturn}
+            onJumpToChunk={handleJumpToChunk}
+            onJumpToSection={handleJumpToSection}
+            onToggleMode={handleToggleMode}
+            onToggleTheme={handleToggleTheme}
+            onOverrideVariable={handleOverrideVariable}
+          />
+        </div>
       </main>
     </div>
   );
