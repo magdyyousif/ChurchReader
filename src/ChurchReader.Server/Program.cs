@@ -13,11 +13,13 @@ builder.Services.AddSingleton<ISqliteConnectionFactory, SqliteConnectionFactory>
 builder.Services.AddSingleton<DatabaseMigrator>();
 builder.Services.AddSingleton<LibraryRepository>();
 builder.Services.AddSingleton<LiveStateRepository>();
+builder.Services.AddSingleton<LiturgicalVariableRepository>();
 builder.Services.AddSingleton<SearchRepository>();
 builder.Services.AddSingleton<BookImportExportService>();
 builder.Services.AddSingleton<SampleLibrarySeeder>();
 builder.Services.AddSingleton<CopticCalendarService>();
 builder.Services.AddSingleton<LiturgicalRuleEvaluator>();
+builder.Services.AddSingleton<LiturgicalVariableResolver>();
 builder.Services.AddSingleton<TocService>();
 builder.Services.AddSignalR();
 
@@ -132,6 +134,71 @@ app.MapGet("/api/calendar/today-readings", async (
 
     var readings = await tocService.GetTodayReadingsAsync(day, ct);
     return Results.Ok(new { liturgicalDay = day, readings });
+});
+
+app.MapGet("/api/variables", async (
+    string? date,
+    string? copticDate,
+    bool? vespers,
+    CopticCalendarService cal,
+    LiturgicalVariableResolver resolver,
+    CancellationToken ct) =>
+{
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers);
+    if (day is null)
+    {
+        return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
+    }
+
+    var resolved = await resolver.ResolveAllVariablesAsync(day, null, null, ct);
+    return Results.Ok(new { liturgicalDay = day, variables = resolved.Values });
+});
+
+app.MapGet("/api/profile", async (LiturgicalVariableRepository repo, CancellationToken ct) =>
+    Results.Ok(await repo.GetChurchProfileAsync(ct)));
+
+app.MapPut("/api/profile", async (
+    ChurchReader.Server.Data.Models.ChurchProfileEntry[] entries,
+    LiturgicalVariableRepository repo,
+    CancellationToken ct) =>
+{
+    foreach (var entry in entries)
+    {
+        await repo.UpsertChurchProfileEntryAsync(entry, ct);
+    }
+    return Results.Ok(await repo.GetChurchProfileAsync(ct));
+});
+
+app.MapGet("/api/chunks/{chunkId}/resolved", async (
+    string chunkId,
+    string? date,
+    string? copticDate,
+    bool? vespers,
+    LibraryRepository library,
+    CopticCalendarService cal,
+    LiturgicalVariableResolver resolver,
+    CancellationToken ct) =>
+{
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers);
+    if (day is null)
+    {
+        return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
+    }
+
+    var ctx = await library.GetChunkWithContextAsync(chunkId, ct);
+    if (ctx is null)
+    {
+        return Results.NotFound();
+    }
+
+    var resolvedChunk = await resolver.ResolveChunkAsync(ctx.Chunk, day, null, null, ct);
+    return Results.Ok(new
+    {
+        liturgicalDay = day,
+        book = ctx.Book,
+        sectionPath = ctx.SectionPath,
+        chunk = resolvedChunk
+    });
 });
 
 app.MapFallbackToFile("index.html");
