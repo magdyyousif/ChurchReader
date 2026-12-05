@@ -5,6 +5,10 @@
   --cr-text: #f3ece1;
   --cr-muted: #b8aa98;
   --cr-accent: #d4a359;
+  --cr-font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --cr-font-latin: 'Literata', Georgia, 'Times New Roman', serif;
+  --cr-font-arabic: 'Amiri', 'Traditional Arabic', serif;
+  --cr-font-coptic: 'Noto Sans Coptic', serif;
 }
 
 * {
@@ -19,7 +23,7 @@ body,
   min-height: 100%;
   background: var(--cr-bg);
   color: var(--cr-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--cr-font-ui);
 }
 
 .cr-shell {
