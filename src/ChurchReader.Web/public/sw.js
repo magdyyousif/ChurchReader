@@ -1,4 +1,4 @@
-const CACHE_NAME = 'churchreader-shell-v1';
+const CACHE_NAME = 'churchreader-shell-v2';
 const SHELL_ASSETS = ['/', '/manifest.json', '/icons/church-cross.svg'];
 
 self.addEventListener('install', (event) => {
