@@ -1,16 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
-
-function ReaderPlaceholder() {
-  return (
-    <main className="cr-shell" data-testid="reader-shell">
-      <div className="cr-card">
-        <p className="cr-eyebrow">ChurchReader</p>
-        <h1>Congregation Reader</h1>
-        <p className="cr-muted">Waiting for live service connection…</p>
-      </div>
-    </main>
-  );
-}
+import { ReaderPage } from './pages/ReaderPage';
 
 function AdminPlaceholder() {
   return (
@@ -27,7 +16,7 @@ function AdminPlaceholder() {
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<ReaderPlaceholder />} />
+      <Route path="/" element={<ReaderPage />} />
       <Route path="/admin/*" element={<AdminPlaceholder />} />
     </Routes>
   );

@@ -1,5 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { vi } from 'vitest';
+
+vi.mock('../hooks/useLiveReader', () => ({
+  useLiveReader: () => ({ state: null, readerCount: 0, status: 'connected' })
+}));
+
 import { App } from '../App';
 
 describe('App routing shell', () => {
@@ -9,8 +15,7 @@ describe('App routing shell', () => {
         <App />
       </MemoryRouter>
     );
-    expect(screen.getByTestId('reader-shell')).toBeInTheDocument();
-    expect(screen.getByText('Congregation Reader')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-root')).toBeInTheDocument();
   });
 
   it('renders the admin controller view at /admin', () => {
