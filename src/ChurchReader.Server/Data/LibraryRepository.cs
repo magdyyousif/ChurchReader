@@ -1,4 +1,5 @@
 using ChurchReader.Server.Data.Models;
+using ChurchReader.Server.Data.Search;
 using Microsoft.Data.Sqlite;
 
 namespace ChurchReader.Server.Data;
@@ -211,6 +212,8 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         cmd.Parameters.AddWithValue("$columnsJson", chunk.ColumnsJson);
         cmd.Parameters.AddWithValue("$blocksJson", chunk.BlocksJson);
         await cmd.ExecuteNonQueryAsync(ct);
+
+        await SearchRepository.IndexChunkInternalAsync(conn, null, chunk.Id, ct);
     }
 
     public async Task<IReadOnlyList<ChunkRecord>> GetChunksBySectionAsync(string sectionId, CancellationToken ct = default)

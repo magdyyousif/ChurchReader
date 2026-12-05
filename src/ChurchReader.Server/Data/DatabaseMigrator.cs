@@ -117,6 +117,19 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             ) VALUES (
                 1, 'Reading', 'warm-dark', 0, 1, datetime('now')
             );
+            """),
+        (2, "ChunkSearchFts5", """
+            CREATE VIRTUAL TABLE IF NOT EXISTS ChunkSearchFts USING fts5(
+                ChunkId UNINDEXED,
+                BookId UNINDEXED,
+                SectionId UNINDEXED,
+                BookTitle,
+                SectionTitle,
+                TextEn,
+                TextArNormalized,
+                TextCop,
+                tokenize = 'unicode61 remove_diacritics 2'
+            );
             """)
     ];
 
