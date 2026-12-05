@@ -17,6 +17,8 @@ builder.Services.AddSingleton<SearchRepository>();
 builder.Services.AddSingleton<BookImportExportService>();
 builder.Services.AddSingleton<SampleLibrarySeeder>();
 builder.Services.AddSingleton<CopticCalendarService>();
+builder.Services.AddSingleton<LiturgicalRuleEvaluator>();
+builder.Services.AddSingleton<TocService>();
 builder.Services.AddSignalR();
 
 var app = builder.Build();
@@ -88,24 +90,72 @@ app.MapPost("/api/admin/import-library", async (LibraryBackupDto backup, BookImp
 
 app.MapGet("/api/calendar/day", (string? date, string? copticDate, bool? vespers, CopticCalendarService cal) =>
 {
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers);
+    return day is null
+        ? Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD (e.g. 1743-04-29)." })
+        : Results.Ok(day);
+});
+
+app.MapGet("/api/books/{bookId}/toc", async (
+    string bookId,
+    string? date,
+    string? copticDate,
+    bool? vespers,
+    string? serviceType,
+    CopticCalendarService cal,
+    TocService tocService,
+    CancellationToken ct) =>
+{
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers);
+    if (day is null)
+    {
+        return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
+    }
+
+    var toc = await tocService.GetEvaluatedTocAsync(bookId, day, serviceType, ct);
+    return toc is null ? Results.NotFound() : Results.Ok(toc);
+});
+
+app.MapGet("/api/calendar/today-readings", async (
+    string? date,
+    string? copticDate,
+    bool? vespers,
+    CopticCalendarService cal,
+    TocService tocService,
+    CancellationToken ct) =>
+{
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers);
+    if (day is null)
+    {
+        return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
+    }
+
+    var readings = await tocService.GetTodayReadingsAsync(day, ct);
+    return Results.Ok(new { liturgicalDay = day, readings });
+});
+
+app.MapFallbackToFile("index.html");
+
+app.Run();
+
+static LiturgicalDayInfo? ResolveLiturgicalDay(
+    CopticCalendarService cal,
+    string? date,
+    string? copticDate,
+    bool? vespers)
+{
     if (!string.IsNullOrWhiteSpace(copticDate))
     {
-        if (!CopticDate.TryParseIso(copticDate, out var parsedCoptic))
-        {
-            return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD (e.g. 1743-04-29)." });
-        }
-        return Results.Ok(cal.GetLiturgicalDayForCopticDate(parsedCoptic));
+        return CopticDate.TryParseIso(copticDate, out var parsedCoptic)
+            ? cal.GetLiturgicalDayForCopticDate(parsedCoptic)
+            : null;
     }
 
     var targetDate = !string.IsNullOrWhiteSpace(date) && DateOnly.TryParse(date, out var parsed)
         ? parsed
         : DateOnly.FromDateTime(DateTime.Now);
 
-    return Results.Ok(cal.GetLiturgicalDay(targetDate, vespers ?? false));
-});
-
-app.MapFallbackToFile("index.html");
-
-app.Run();
+    return cal.GetLiturgicalDay(targetDate, vespers ?? false);
+}
 
 public partial class Program;
