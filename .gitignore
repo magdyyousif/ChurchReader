@@ -1,0 +1,39 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+src/ChurchReader.Server/wwwroot/assets/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+
+# Python / AI PDF Importer
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+tools/pdf-importer/cache/
+tools/pdf-importer/output/
+tools/pdf-importer/books/
+
+# Secrets & Local Config
+.env
+.env.local
+appsettings.Development.json
+appsettings.Local.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/*
+!.vscode/extensions.json
