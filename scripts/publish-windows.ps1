@@ -62,9 +62,13 @@ dotnet publish $ServerProj `
 
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
-# 3. Copy Windows operator scripts & quickstart README
+# 3. Copy Windows operator scripts & deployment guide
 Write-Host "`n[3/5] Copying Windows deployment & backup scripts..." -ForegroundColor Cyan
 Copy-Item -Path (Join-Path $DeployScriptsDir '*') -Destination $OutputDir -Recurse -Force
+$deployGuide = Join-Path $RepoRoot 'DEPLOYMENT_GUIDE.md'
+if (Test-Path $deployGuide) {
+    Copy-Item -Path $deployGuide -Destination $OutputDir -Force
+}
 
 # Optional AdminPin override in packaged appsettings.Production.json
 if (-not [string]::IsNullOrWhiteSpace($AdminPin)) {
