@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StandbyScreen } from '../components/StandbyScreen';
 import { StanzaView } from '../components/StanzaView';
 import { useLiveReader } from '../hooks/useLiveReader';
+import { useTabletDisplayLock } from '../hooks/useTabletDisplayLock';
 import type { LiveStatePayload } from '../types/live';
 
 const FONT_SCALE_STORAGE_KEY = 'churchreader:fontScale';
@@ -37,6 +38,14 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
     initialState,
     disableNetwork
   });
+
+  const {
+    isFullscreen,
+    isStandalonePwa,
+    canFullscreen,
+    wakeLockMode,
+    toggleFullscreen
+  } = useTabletDisplayLock();
 
   const [fontScale, setFontScale] = useState<number>(() => loadSavedFontScale());
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -77,11 +86,15 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
   const decreaseFont = () => setFontScale((prev) => clampScale(prev - STEP_SCALE));
   const increaseFont = () => setFontScale((prev) => clampScale(prev + STEP_SCALE));
 
+  const showFullscreenButton = canFullscreen && !isStandalonePwa;
+
   return (
     <div
       className="cr-reader-root"
       data-theme={theme}
       data-mode={isStandby ? 'standby' : 'reading'}
+      data-fullscreen={isFullscreen ? 'true' : 'false'}
+      data-wakelock={wakeLockMode}
       data-testid="reader-root"
       style={{ '--cr-font-scale': fontScale } as React.CSSProperties}
     >
@@ -96,7 +109,22 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
       )}
 
       {isStandby ? (
-        <StandbyScreen churchTitle={state?.churchTitle} liturgicalDay={state?.liturgicalDay} />
+        <>
+          <StandbyScreen churchTitle={state?.churchTitle} liturgicalDay={state?.liturgicalDay} />
+          {showFullscreenButton && !isFullscreen && (
+            <div className="cr-font-controls cr-font-controls-visible" role="group" aria-label="Display controls">
+              <button
+                type="button"
+                className="cr-font-btn cr-fullscreen-btn"
+                onClick={() => void toggleFullscreen()}
+                aria-label="Enter full screen and keep screen awake"
+                data-testid="fullscreen-toggle"
+              >
+                ⛶ Full Screen
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <header className="cr-reader-header" aria-label="Current prayer location">
@@ -120,7 +148,23 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
             )}
           </main>
 
-          <div className="cr-font-controls" role="group" aria-label="Text size controls">
+          <div
+            className={`cr-font-controls${showFullscreenButton && !isFullscreen ? ' cr-font-controls-visible' : ''}`}
+            role="group"
+            aria-label="Display and text size controls"
+          >
+            {showFullscreenButton && (
+              <button
+                type="button"
+                className={`cr-font-btn${!isFullscreen ? ' cr-fullscreen-btn' : ''}`}
+                onClick={() => void toggleFullscreen()}
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen and keep screen awake'}
+                title={isFullscreen ? 'Exit full screen' : 'Full screen & keep screen awake'}
+                data-testid="fullscreen-toggle"
+              >
+                {isFullscreen ? '⤢' : '⛶ Full Screen'}
+              </button>
+            )}
             <button
               type="button"
               className="cr-font-btn"

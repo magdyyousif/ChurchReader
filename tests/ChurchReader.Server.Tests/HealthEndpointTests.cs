@@ -45,7 +45,7 @@ public class HealthEndpointTests(WebApplicationFactory<Program> factory)
         Assert.Equal(HttpStatusCode.OK, manifestResp.StatusCode);
         var manifest = await manifestResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("ChurchReader", manifest.GetProperty("name").GetString());
-        Assert.Equal("standalone", manifest.GetProperty("display").GetString());
+        Assert.Equal("fullscreen", manifest.GetProperty("display").GetString());
 
         var swResp = await client.GetAsync("/sw.js");
         Assert.Equal(HttpStatusCode.OK, swResp.StatusCode);
