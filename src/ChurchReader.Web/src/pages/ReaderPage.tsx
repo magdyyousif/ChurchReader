@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { StandbyScreen } from '../components/StandbyScreen';
 import { StanzaView } from '../components/StanzaView';
 import { useLiveReader } from '../hooks/useLiveReader';
 import type { LiveStatePayload } from '../types/live';
@@ -60,6 +61,15 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
   const isStandby = state?.mode === 'Standby';
   const isOffline = status === 'reconnecting' || status === 'disconnected';
 
+  // Sync document theme attribute and browser status bar theme-color for Android PWA
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) {
+      meta.content = isStandby ? '#0d0b0a' : theme === 'warm-light' ? '#f6efe2' : '#14110f';
+    }
+  }, [theme, isStandby]);
+
   const breadcrumbText = state
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
     : '';
@@ -86,22 +96,7 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
       )}
 
       {isStandby ? (
-        <main className="cr-standby-screen" data-testid="standby-screen">
-          <img
-            src="/icons/church-cross.svg"
-            alt="Church Cross"
-            className="cr-standby-emblem"
-          />
-          <h1 className="cr-standby-title">{state?.churchTitle?.en || 'ChurchReader'}</h1>
-          {state?.churchTitle?.ar && (
-            <p className="cr-standby-title-ar" dir="rtl" lang="ar">
-              {state.churchTitle.ar}
-            </p>
-          )}
-          {state?.liturgicalDay?.copticDate?.formattedEn && (
-            <p className="cr-standby-date">{state.liturgicalDay.copticDate.formattedEn}</p>
-          )}
-        </main>
+        <StandbyScreen churchTitle={state?.churchTitle} liturgicalDay={state?.liturgicalDay} />
       ) : (
         <>
           <header className="cr-reader-header" aria-label="Current prayer location">
