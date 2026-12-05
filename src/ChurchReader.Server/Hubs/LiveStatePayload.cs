@@ -22,6 +22,7 @@ public sealed record LiveStatePayload(
     IReadOnlyDictionary<string, string> VariableOverrides,
     LiturgicalDayInfo LiturgicalDay,
     string? ActivePlaylistId,
+    string? ActivePlaylistName,
     string? BookId,
     MultilingualTitle? BookTitle,
     IReadOnlyList<MultilingualTitle> SectionBreadcrumb,
@@ -39,6 +40,7 @@ public sealed record SetModeRequest(string Mode);
 public sealed record SetThemeRequest(string Theme);
 public sealed record SetCalendarOverrideRequest(string? CopticDateOverride, bool UseVespersNextDay);
 public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
+public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToStart = true);
 public sealed record QuickPinItem(
     string SectionId,
     string BookId,

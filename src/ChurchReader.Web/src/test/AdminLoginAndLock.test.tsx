@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { adminApi, type AuthStatusResponse } from '../api/adminApi';
 import { AdminPage } from '../pages/AdminPage';
@@ -78,11 +79,13 @@ describe('AdminLoginScreen and Controller Lock Banner', () => {
     });
 
     render(
-      <AdminPage
-        initialAuth={{ authenticated: false, isActiveController: false }}
-        initialLiveState={makeLiveState({ activeControllerId: 'ctrl-1', activeControllerName: "Fr. John's Phone" })}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={{ authenticated: false, isActiveController: false }}
+          initialLiveState={makeLiveState({ activeControllerId: 'ctrl-1', activeControllerName: "Fr. John's Phone" })}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     fireEvent.change(screen.getByTestId('device-name-input'), { target: { value: "Fr. John's Phone" } });
@@ -122,11 +125,13 @@ describe('AdminLoginScreen and Controller Lock Banner', () => {
     });
 
     render(
-      <AdminPage
-        initialAuth={observeAuth}
-        initialLiveState={makeLiveState()}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={observeAuth}
+          initialLiveState={makeLiveState()}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     expect(screen.getByTestId('controller-mode-pill')).toHaveTextContent('Observe Mode');

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { AuthStatusResponse } from '../api/adminApi';
 import type { ConnectionStatus } from '../hooks/useLiveReader';
 
@@ -42,6 +43,9 @@ export function AdminStatusBanner({
         <span className="cr-tablet-count" data-testid="tablet-count">
           {readerCount} {readerCount === 1 ? 'tablet' : 'tablets'}
         </span>
+        <Link to="/admin/playlists" className="cr-btn cr-btn-sm" data-testid="nav-playlists-link">
+          Playlists
+        </Link>
         {connectionStatus !== 'connected' && (
           <span className="cr-conn-warn" title="SignalR connection status">
             {connectionStatus}

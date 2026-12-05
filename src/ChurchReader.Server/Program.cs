@@ -16,6 +16,7 @@ builder.Services.Configure<ChurchReaderOptions>(
 builder.Services.AddSingleton<ISqliteConnectionFactory, SqliteConnectionFactory>();
 builder.Services.AddSingleton<DatabaseMigrator>();
 builder.Services.AddSingleton<LibraryRepository>();
+builder.Services.AddSingleton<PlaylistRepository>();
 builder.Services.AddSingleton<LiveStateRepository>();
 builder.Services.AddSingleton<LiturgicalVariableRepository>();
 builder.Services.AddSingleton<SearchRepository>();
@@ -266,6 +267,59 @@ app.MapPost("/api/admin/live/variables", async (SetVariableOverridesRequest req,
     Results.Ok(await live.SetVariableOverridesAsync(req.Overrides, ct)))
     .RequireAuthorization("Admin")
     .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapGet("/api/playlists", async (PlaylistRepository repo, CancellationToken ct) =>
+    Results.Ok(await repo.GetPlaylistsAsync(ct)));
+
+app.MapGet("/api/playlists/{id}", async (string id, PlaylistRepository repo, CancellationToken ct) =>
+{
+    var pl = await repo.GetPlaylistWithItemsAsync(id, ct);
+    return pl is null ? Results.NotFound() : Results.Ok(pl);
+});
+
+app.MapPost("/api/admin/playlists", async (UpsertPlaylistRequest req, PlaylistRepository repo, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await repo.UpsertPlaylistAsync(req, ct));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/playlists/{id}", async (string id, UpsertPlaylistRequest req, PlaylistRepository repo, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await repo.UpsertPlaylistAsync(req with { Id = id }, ct));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin");
+
+app.MapDelete("/api/admin/playlists/{id}", async (string id, PlaylistRepository repo, LiveBroadcastService live, CancellationToken ct) =>
+{
+    var deleted = await repo.DeletePlaylistAsync(id, ct);
+    if (!deleted) return Results.NotFound();
+    await live.BroadcastCurrentSnapshotAsync(ct);
+    return Results.Ok(new { deleted = true });
+}).RequireAuthorization("Admin");
+
+app.MapPost("/api/admin/live/playlist", async (SetActivePlaylistRequest req, LiveBroadcastService live, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await live.SetActivePlaylistAsync(req.PlaylistId, req.JumpToStart, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
 
 app.MapHub<ReaderHub>("/hubs/reader");
 

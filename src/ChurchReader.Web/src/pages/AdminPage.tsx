@@ -280,6 +280,23 @@ export function AdminPage({
         </div>
 
         <div className="cr-admin-deck-col">
+          {state?.activePlaylistId && (
+            <div className="cr-active-playlist-bar" data-testid="active-playlist-bar">
+              <span>
+                🎵 Active Playlist: <strong>{state.activePlaylistName || state.activePlaylistId}</strong>
+              </span>
+              <button
+                type="button"
+                className="cr-btn cr-btn-sm cr-btn-ghost"
+                disabled={!canControl || busy}
+                onClick={() => void runAction(() => adminApi.setActivePlaylist(null, false))}
+                data-testid="exit-playlist-btn"
+              >
+                Exit Playlist
+              </button>
+            </div>
+          )}
+
           {!canControl && (
             <div className="cr-observe-callout" data-testid="observe-mode-callout">
               Live controls are locked while <strong>{auth.activeControllerName || 'another admin'}</strong> leads the

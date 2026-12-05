@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { adminApi, type AuthStatusResponse, type QuickPinItem } from '../api/adminApi';
 import { AdminPage } from '../pages/AdminPage';
@@ -123,12 +124,14 @@ describe('AdminPage Live Operating Deck', () => {
     });
 
     const { rerender } = render(
-      <AdminPage
-        initialAuth={activeAuth}
-        initialLiveState={makeLiveState('euch-basil-fathers-01', 1)}
-        initialQuickPins={samplePins}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={activeAuth}
+          initialLiveState={makeLiveState('euch-basil-fathers-01', 1)}
+          initialQuickPins={samplePins}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     expect(screen.getByTestId('jump-back-btn')).toBeDisabled();
@@ -141,12 +144,14 @@ describe('AdminPage Live Operating Deck', () => {
 
     // Simulate SignalR updating current chunk to Psalm 150
     rerender(
-      <AdminPage
-        initialAuth={activeAuth}
-        initialLiveState={makeLiveState('euch-psalm150-01', 2)}
-        initialQuickPins={samplePins}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={activeAuth}
+          initialLiveState={makeLiveState('euch-psalm150-01', 2)}
+          initialQuickPins={samplePins}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     // Jump 2: Quick-Pin to Prayer of Thanksgiving
@@ -171,12 +176,14 @@ describe('AdminPage Live Operating Deck', () => {
     const varSpy = vi.spyOn(adminApi, 'setVariableOverrides').mockResolvedValue(makeLiveState('c-1', 4));
 
     render(
-      <AdminPage
-        initialAuth={activeAuth}
-        initialLiveState={makeLiveState('c-1', 1)}
-        initialQuickPins={samplePins}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={activeAuth}
+          initialLiveState={makeLiveState('c-1', 1)}
+          initialQuickPins={samplePins}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     fireEvent.click(screen.getByTestId('toggle-standby-btn'));

@@ -84,6 +84,46 @@ export interface QuickPinItem {
   firstChunkId?: string | null;
 }
 
+export interface PlaylistSummary {
+  id: string;
+  name: string;
+  description?: string | null;
+  createdAt: string;
+  itemCount: number;
+  activeItemCount: number;
+}
+
+export interface PlaylistItemDetail {
+  id: string;
+  playlistId: string;
+  sectionId: string;
+  bookId: string;
+  bookTitleEn: string;
+  sectionTitleEn: string;
+  sectionTitleAr?: string | null;
+  sortOrder: number;
+  isSkipped: boolean;
+  chunkCount: number;
+  firstChunkId?: string | null;
+}
+
+export interface PlaylistWithItems {
+  playlist: {
+    id: string;
+    name: string;
+    description?: string | null;
+    createdAt: string;
+  };
+  items: PlaylistItemDetail[];
+}
+
+export interface UpsertPlaylistRequest {
+  id?: string | null;
+  name: string;
+  description?: string | null;
+  items: { sectionId: string; isSkipped: boolean }[];
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     credentials: 'same-origin',
@@ -169,5 +209,25 @@ export const adminApi = {
     const qs = new URLSearchParams({ q });
     if (bookId) qs.set('bookId', bookId);
     return fetchJson<SearchHit[]>(`/api/search?${qs.toString()}`);
-  }
+  },
+
+  getPlaylists: () => fetchJson<PlaylistSummary[]>('/api/playlists'),
+  getPlaylist: (id: string) => fetchJson<PlaylistWithItems>(`/api/playlists/${encodeURIComponent(id)}`),
+  createPlaylist: (req: UpsertPlaylistRequest) =>
+    fetchJson<PlaylistWithItems>('/api/admin/playlists', {
+      method: 'POST',
+      body: JSON.stringify(req)
+    }),
+  updatePlaylist: (id: string, req: UpsertPlaylistRequest) =>
+    fetchJson<PlaylistWithItems>(`/api/admin/playlists/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(req)
+    }),
+  deletePlaylist: (id: string) =>
+    fetchJson<{ deleted: boolean }>(`/api/admin/playlists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setActivePlaylist: (playlistId: string | null, jumpToStart = true) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/playlist', {
+      method: 'POST',
+      body: JSON.stringify({ playlistId, jumpToStart })
+    })
 };

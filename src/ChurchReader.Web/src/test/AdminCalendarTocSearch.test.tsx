@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import {
   adminApi,
@@ -156,15 +157,17 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     const calSpy = vi.spyOn(adminApi, 'setCalendarOverride').mockResolvedValue(sampleLive);
 
     render(
-      <AdminPage
-        initialAuth={auth}
-        initialLiveState={sampleLive}
-        initialQuickPins={[]}
-        initialBooks={sampleBooks}
-        initialToc={sampleToc}
-        initialReadings={sampleReadings}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={auth}
+          initialLiveState={sampleLive}
+          initialQuickPins={[]}
+          initialBooks={sampleBooks}
+          initialToc={sampleToc}
+          initialReadings={sampleReadings}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     expect(screen.getByTestId('coptic-date-label')).toHaveTextContent('29 Kiahk 1741');
@@ -206,15 +209,17 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     const navSpy = vi.spyOn(adminApi, 'navigate').mockResolvedValue(sampleLive);
 
     render(
-      <AdminPage
-        initialAuth={auth}
-        initialLiveState={sampleLive}
-        initialQuickPins={[]}
-        initialBooks={sampleBooks}
-        initialToc={sampleToc}
-        initialReadings={sampleReadings}
-        disableNetwork
-      />
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={auth}
+          initialLiveState={sampleLive}
+          initialQuickPins={[]}
+          initialBooks={sampleBooks}
+          initialToc={sampleToc}
+          initialReadings={sampleReadings}
+          disableNetwork
+        />
+      </MemoryRouter>
     );
 
     fireEvent.click(screen.getByTestId('tab-search'));
