@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ChurchReader.Server.Data;
@@ -15,8 +16,8 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
 
     public string DatabasePath { get; }
 
-    public SqliteConnectionFactory(IOptions<ChurchReaderOptions> options)
-        : this(options.Value.DatabasePath)
+    public SqliteConnectionFactory(IOptions<ChurchReaderOptions> options, IHostEnvironment environment)
+        : this(ResolveDatabasePath(options.Value.DatabasePath, environment.ContentRootPath))
     {
     }
 
@@ -48,6 +49,20 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
                 ? databasePath
                 : $"Data Source={databasePath};Foreign Keys=True;";
         }
+    }
+
+    private static string ResolveDatabasePath(string configuredPath, string contentRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(configuredPath) ||
+            string.Equals(configuredPath, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+            configuredPath.Contains("Mode=Memory", StringComparison.OrdinalIgnoreCase) ||
+            Path.IsPathRooted(configuredPath))
+        {
+            return configuredPath;
+        }
+
+        // Resolve relative DB paths against ContentRootPath so Windows Services never write under System32
+        return Path.Combine(contentRootPath, configuredPath);
     }
 
     public SqliteConnection CreateConnection()

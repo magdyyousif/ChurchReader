@@ -7,9 +7,23 @@ using ChurchReader.Server.Data.Seed;
 using ChurchReader.Server.Hubs;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 
-var builder = WebApplication.CreateBuilder(args);
+var isWindowsService = WindowsServiceHelpers.IsWindowsService();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = isWindowsService ? AppContext.BaseDirectory : null
+});
+
+if (isWindowsService)
+{
+    builder.Host.UseWindowsService(options =>
+    {
+        options.ServiceName = "ChurchReader";
+    });
+}
 
 builder.Services.Configure<ChurchReaderOptions>(
     builder.Configuration.GetSection(ChurchReaderOptions.SectionName));
