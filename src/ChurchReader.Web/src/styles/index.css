@@ -330,6 +330,13 @@ body,
   color: #dfd2c0;
 }
 
+.cr-standby-title-cop {
+  margin: 0;
+  font-family: var(--cr-font-coptic);
+  font-size: 1.25rem;
+  color: #b7a58d;
+}
+
 .cr-standby-title-ar {
   margin: 0;
   font-family: var(--cr-font-arabic);
