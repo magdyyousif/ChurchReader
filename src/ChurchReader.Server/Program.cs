@@ -30,6 +30,7 @@ builder.Services.AddSingleton<AdminAuthService>();
 builder.Services.AddSingleton<ControllerLockService>();
 builder.Services.AddSingleton<ReaderConnectionTracker>();
 builder.Services.AddSingleton<LiveBroadcastService>();
+builder.Services.AddSingleton<ContentEditorService>();
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -320,6 +321,60 @@ app.MapPost("/api/admin/live/playlist", async (SetActivePlaylistRequest req, Liv
         return Results.NotFound(new { error = ex.Message });
     }
 }).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapGet("/api/admin/chunks/{chunkId}", async (string chunkId, ContentEditorService editor, CancellationToken ct) =>
+{
+    var dto = await editor.GetEditableChunkAsync(chunkId, ct);
+    return dto is null ? Results.NotFound() : Results.Ok(dto);
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/chunks/{chunkId}", async (string chunkId, UpdateChunkRequest req, ContentEditorService editor, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await editor.UpdateChunkAsync(chunkId, req, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin");
+
+app.MapPost("/api/admin/chunks/{chunkId}/split", async (string chunkId, SplitChunkRequest req, ContentEditorService editor, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await editor.SplitChunkAsync(chunkId, req, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin");
+
+app.MapPost("/api/admin/chunks/{chunkId}/merge-next", async (string chunkId, ContentEditorService editor, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await editor.MergeWithNextChunkAsync(chunkId, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin");
 
 app.MapHub<ReaderHub>("/hubs/reader");
 

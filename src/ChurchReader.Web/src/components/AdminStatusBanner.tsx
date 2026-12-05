@@ -46,6 +46,9 @@ export function AdminStatusBanner({
         <Link to="/admin/playlists" className="cr-btn cr-btn-sm" data-testid="nav-playlists-link">
           Playlists
         </Link>
+        <Link to="/admin/editor" className="cr-btn cr-btn-sm" data-testid="nav-editor-link">
+          Editor
+        </Link>
         {connectionStatus !== 'connected' && (
           <span className="cr-conn-warn" title="SignalR connection status">
             {connectionStatus}
