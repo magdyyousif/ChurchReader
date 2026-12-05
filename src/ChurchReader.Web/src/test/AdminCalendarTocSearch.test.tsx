@@ -174,7 +174,14 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     expect(screen.getByTestId('coptic-season-badge')).toHaveTextContent('Feast of the Nativity');
     expect(screen.getByTestId('coptic-override-pill')).toBeInTheDocument();
 
-    // By default, all sections appear in exact canonical book order (Annual, Nativity, Lent)
+    // By default, all sections start collapsed to the high-level list
+    expect(screen.getByTestId('toc-toggle-svc-vespers')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('toc-chunk-c-nat')).not.toBeInTheDocument();
+    expect(screen.getByTestId('toc-collapse-all-btn')).toBeDisabled();
+
+    // Expanding all reveals all sections and chunks in exact canonical book order (Annual, Nativity, Lent)
+    fireEvent.click(screen.getByTestId('toc-expand-all-btn'));
+    expect(screen.getByTestId('toc-toggle-svc-vespers')).toHaveAttribute('aria-expanded', 'true');
     const renderedChunks = screen.getAllByTestId(/^toc-chunk-/);
     expect(renderedChunks.map((el) => el.getAttribute('data-testid'))).toEqual([
       'toc-chunk-c-ann',
@@ -192,6 +199,11 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     fireEvent.click(screen.getByTestId('other-seasons-toggle-vespers.gospel-response'));
     expect(screen.getByTestId('toc-chunk-c-ann')).toBeInTheDocument();
     expect(screen.getByTestId('toc-chunk-c-lent')).toBeInTheDocument();
+
+    // Collapse All returns to the high-level list of sections
+    fireEvent.click(screen.getByTestId('toc-collapse-all-btn'));
+    expect(screen.getByTestId('toc-toggle-svc-vespers')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('toc-chunk-c-nat')).not.toBeInTheDocument();
 
     // Toggling Silent Prayers calls setShowSilentPrayers(true)
     const silentSpy = vi.spyOn(adminApi, 'setShowSilentPrayers').mockResolvedValue({
