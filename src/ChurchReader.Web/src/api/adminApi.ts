@@ -151,6 +151,31 @@ export interface UpdateChunkRequest {
   pushLiveIfActive: boolean;
 }
 
+export interface ChurchProfileEntry {
+  key: string;
+  valueEn?: string | null;
+  valueCop?: string | null;
+  valueAr?: string | null;
+}
+
+export interface VariableResolvedSummary {
+  key: string;
+  source: string;
+  selectedOptionId?: string | null;
+  valueEn?: string | null;
+  valueCop?: string | null;
+  valueAr?: string | null;
+  availableOptions: {
+    id: string;
+    variableKey: string;
+    priority: number;
+    liturgicalRuleJson?: string | null;
+    valueEn?: string | null;
+    valueCop?: string | null;
+    valueAr?: string | null;
+  }[];
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     credentials: 'same-origin',
@@ -276,5 +301,33 @@ export const adminApi = {
   mergeWithNextChunk: (chunkId: string) =>
     fetchJson<EditableChunkDto>(`/api/admin/chunks/${encodeURIComponent(chunkId)}/merge-next`, {
       method: 'POST'
-    })
+    }),
+
+  getProfile: () => fetchJson<ChurchProfileEntry[]>('/api/profile'),
+  updateProfile: (entries: ChurchProfileEntry[]) =>
+    fetchJson<ChurchProfileEntry[]>('/api/profile', {
+      method: 'PUT',
+      body: JSON.stringify(entries)
+    }),
+  getVariables: () =>
+    fetchJson<{ liturgicalDay: LiturgicalDayInfo; variables: VariableResolvedSummary[] }>('/api/variables'),
+  exportLibrary: () => fetchJson<unknown>('/api/admin/export-library'),
+  importLibrary: (backup: unknown) =>
+    fetchJson<{ imported: boolean; bookCount: number }>('/api/admin/import-library', {
+      method: 'POST',
+      body: JSON.stringify(backup)
+    }),
+  importBook: (pkg: unknown) =>
+    fetchJson<{ imported: boolean; bookId: string }>('/api/admin/import-book', {
+      method: 'POST',
+      body: JSON.stringify(pkg)
+    }),
+  setSectionPin: (sectionId: string, isPinnedQuickJump: boolean) =>
+    fetchJson<{ sectionId: string; isPinnedQuickJump: boolean }>(
+      `/api/admin/sections/${encodeURIComponent(sectionId)}/pin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ isPinnedQuickJump })
+      }
+    )
 };

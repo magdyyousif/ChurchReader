@@ -41,6 +41,7 @@ public sealed record SetThemeRequest(string Theme);
 public sealed record SetCalendarOverrideRequest(string? CopticDateOverride, bool UseVespersNextDay);
 public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
 public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToStart = true);
+public sealed record SetSectionPinRequest(bool IsPinnedQuickJump);
 public sealed record QuickPinItem(
     string SectionId,
     string BookId,
