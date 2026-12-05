@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ChurchReader.Server.Data;
 using ChurchReader.Server.Data.Models;
 
@@ -10,7 +11,8 @@ public sealed record TocChunkSummary(
     string SpeakerRole,
     bool IsInaudible,
     bool IsSeasonal,
-    bool MatchesActiveDate);
+    bool MatchesActiveDate,
+    bool IsInstructionOnly = false);
 
 public sealed record TocSectionNode(
     string Id,
@@ -42,6 +44,37 @@ public sealed class TocService(
     LibraryRepository libraryRepository,
     LiturgicalRuleEvaluator ruleEvaluator)
 {
+    public static bool IsInstructionOnlyBlocksJson(string? blocksJson)
+    {
+        if (string.IsNullOrWhiteSpace(blocksJson)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(blocksJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+            {
+                return false;
+            }
+            foreach (var elem in doc.RootElement.EnumerateArray())
+            {
+                if (!elem.TryGetProperty("type", out var typeProp))
+                {
+                    return false;
+                }
+                var t = typeProp.GetString();
+                if (!string.Equals(t, "rubric", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(t, "cross_ref", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<EvaluatedBookToc?> GetEvaluatedTocAsync(
         string bookId,
         LiturgicalDayInfo day,
@@ -114,7 +147,8 @@ public sealed class TocService(
                         SpeakerRole: c.SpeakerRole,
                         IsInaudible: c.IsInaudible,
                         IsSeasonal: c.IsSeasonal,
-                        MatchesActiveDate: ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day, serviceType).Matches))
+                        MatchesActiveDate: ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day, serviceType).Matches,
+                        IsInstructionOnly: IsInstructionOnlyBlocksJson(c.BlocksJson)))
                     .ToList();
 
                 nodes.Add(new TocSectionNode(

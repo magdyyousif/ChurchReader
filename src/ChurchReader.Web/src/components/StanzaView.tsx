@@ -3,6 +3,7 @@ import type { ChunkBlock, ResolvedChunkPayload } from '../types/live';
 interface StanzaViewProps {
   chunk: ResolvedChunkPayload;
   compact?: boolean;
+  hideInstructions?: boolean;
 }
 
 const SPEAKER_LABELS: Record<string, string> = {
@@ -27,9 +28,12 @@ function getBlockText(block: ChunkBlock, col: 'en' | 'cop' | 'ar'): string | nul
   return block.ar;
 }
 
-export function StanzaView({ chunk, compact = false }: StanzaViewProps) {
+export function StanzaView({ chunk, compact = false, hideInstructions = false }: StanzaViewProps) {
   const columns = getNormalizedColumns(chunk);
   const colClass = `cr-cols-${columns.length}`;
+  const visibleBlocks = hideInstructions
+    ? chunk.blocks.filter((b) => b.type !== 'rubric' && b.type !== 'cross_ref')
+    : chunk.blocks;
 
   return (
     <article
@@ -37,11 +41,18 @@ export function StanzaView({ chunk, compact = false }: StanzaViewProps) {
       data-testid="stanza-view"
       data-columns={columns.join(',')}
     >
-      {chunk.blocks.map((block, index) => {
+      {visibleBlocks.map((block, index) => {
         const isRubric = block.type === 'rubric' || block.type === 'cross_ref';
         const isHeading = block.type === 'heading' || block.type === 'subheading';
         const isBlockInaudible = Boolean(block.isInaudible || chunk.isInaudible);
         const speakerCode = block.speaker && block.speaker !== 'None' ? block.speaker : null;
+
+        // Render single-language instructions/headings full-width so they don't squeeze into 1/3 column
+        const activeColsForBlock = isRubric || isHeading
+          ? columns.filter((c) => Boolean(getBlockText(block, c)))
+          : columns;
+        const renderCols = activeColsForBlock.length > 0 ? activeColsForBlock : columns;
+        const blockColClass = `cr-cols-${renderCols.length}`;
 
         return (
           <section
@@ -67,8 +78,8 @@ export function StanzaView({ chunk, compact = false }: StanzaViewProps) {
               </div>
             )}
 
-            <div className={`cr-columns ${colClass}`}>
-              {columns.map((col) => {
+            <div className={`cr-columns ${blockColClass || colClass}`}>
+              {renderCols.map((col) => {
                 const text = getBlockText(block, col);
                 const isArabic = col === 'ar';
                 const isCoptic = col === 'cop';

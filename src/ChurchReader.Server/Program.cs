@@ -257,6 +257,11 @@ app.MapPost("/api/admin/live/silent-prayers", async (SetSilentPrayersRequest req
     .RequireAuthorization("Admin")
     .AddEndpointFilter<ActiveControllerEndpointFilter>();
 
+app.MapPost("/api/admin/live/instructions", async (SetInstructionsRequest req, LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.SetShowInstructionsAsync(req.ShowInstructions, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
 app.MapPost("/api/admin/live/calendar", async (SetCalendarOverrideRequest req, LiveBroadcastService live, CancellationToken ct) =>
 {
     try

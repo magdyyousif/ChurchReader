@@ -1,3 +1,4 @@
+using ChurchReader.Server.Calendar;
 using ChurchReader.Server.Data.Models;
 using Microsoft.Data.Sqlite;
 
@@ -204,14 +205,14 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
         return refs.Select(r => r.Id).ToList();
     }
 
-    public async Task<IReadOnlyList<(string Id, bool IsInaudible)>> GetOrderedChunkRefsAsync(
+    public async Task<IReadOnlyList<(string Id, bool IsInaudible, bool IsInstructionOnly)>> GetOrderedChunkRefsAsync(
         string playlistId,
         CancellationToken ct = default)
     {
         await using var conn = connectionFactory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT c.Id, c.IsInaudible
+            SELECT c.Id, c.IsInaudible, c.BlocksJson
             FROM PlaylistItem i
             INNER JOIN Chunk c ON c.SectionId = i.SectionId
             WHERE i.PlaylistId = $playlistId
@@ -220,11 +221,12 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
             """;
         cmd.Parameters.AddWithValue("$playlistId", playlistId);
 
-        var items = new List<(string Id, bool IsInaudible)>();
+        var items = new List<(string Id, bool IsInaudible, bool IsInstructionOnly)>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            items.Add((r.GetString(0), r.GetInt32(1) != 0));
+            var blocksJson = r.IsDBNull(2) ? null : r.GetString(2);
+            items.Add((r.GetString(0), r.GetInt32(1) != 0, TocService.IsInstructionOnlyBlocksJson(blocksJson)));
         }
         return items;
     }

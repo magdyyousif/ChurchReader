@@ -89,6 +89,7 @@ public sealed class LiveBroadcastService
                     state.ActivePlaylistId,
                     day,
                     state.ShowSilentPrayers,
+                    state.ShowInstructions,
                     ct);
                 prevChunkId = prevId;
                 nextChunkId = nextId;
@@ -129,7 +130,8 @@ public sealed class LiveBroadcastService
             ActiveControllerName: state.ActiveControllerName,
             ConnectedReaderCount: _tracker.ReaderCount,
             UpdatedAt: state.UpdatedAt,
-            ShowSilentPrayers: state.ShowSilentPrayers);
+            ShowSilentPrayers: state.ShowSilentPrayers,
+            ShowInstructions: state.ShowInstructions);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -187,6 +189,12 @@ public sealed class LiveBroadcastService
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
+    public async Task<LiveStatePayload> SetShowInstructionsAsync(bool showInstructions, CancellationToken ct = default)
+    {
+        await _liveStateRepo.UpdateAsync(s => s with { ShowInstructions = showInstructions }, ct);
+        return await BroadcastCurrentSnapshotAsync(ct);
+    }
+
     public async Task<LiveStatePayload> SetCalendarOverrideAsync(
         string? copticDateOverride,
         bool useVespersNextDay,
@@ -238,9 +246,11 @@ public sealed class LiveBroadcastService
             {
                 var currentState = await _liveStateRepo.GetAsync(ct);
                 var ordered = await _playlistRepo.GetOrderedChunkRefsAsync(pl.Playlist.Id, ct);
-                nextChunkId = currentState.ShowSilentPrayers
-                    ? ordered.FirstOrDefault().Id
-                    : (ordered.FirstOrDefault(c => !c.IsInaudible).Id ?? ordered.FirstOrDefault().Id);
+                nextChunkId = ordered
+                    .FirstOrDefault(c =>
+                        (currentState.ShowSilentPrayers || !c.IsInaudible) &&
+                        (currentState.ShowInstructions || !c.IsInstructionOnly))
+                    .Id ?? ordered.FirstOrDefault().Id;
             }
         }
 
@@ -302,6 +312,7 @@ public sealed class LiveBroadcastService
         string? activePlaylistId,
         LiturgicalDayInfo day,
         bool showSilentPrayers,
+        bool showInstructions,
         CancellationToken ct)
     {
         var sequence = new List<string>();
@@ -309,9 +320,10 @@ public sealed class LiveBroadcastService
         if (!string.IsNullOrWhiteSpace(activePlaylistId))
         {
             var playlistChunks = await _playlistRepo.GetOrderedChunkRefsAsync(activePlaylistId, ct);
-            foreach (var (id, isInaudible) in playlistChunks)
+            foreach (var (id, isInaudible, isInstructionOnly) in playlistChunks)
             {
-                if (showSilentPrayers || !isInaudible || id == activeChunkId)
+                var allowed = (showSilentPrayers || !isInaudible) && (showInstructions || !isInstructionOnly);
+                if (allowed || id == activeChunkId)
                 {
                     sequence.Add(id);
                 }
@@ -334,7 +346,8 @@ public sealed class LiveBroadcastService
                             foreach (var ch in node.Chunks)
                             {
                                 var audibleAllowed = showSilentPrayers || !ch.IsInaudible;
-                                if ((ch.MatchesActiveDate && audibleAllowed) || ch.Id == activeChunkId)
+                                var instructionAllowed = showInstructions || !ch.IsInstructionOnly;
+                                if ((ch.MatchesActiveDate && audibleAllowed && instructionAllowed) || ch.Id == activeChunkId)
                                 {
                                     sequence.Add(ch.Id);
                                 }

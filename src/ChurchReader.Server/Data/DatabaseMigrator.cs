@@ -133,6 +133,9 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             """),
         (3, "LiveStateShowSilentPrayers", """
             ALTER TABLE LiveState ADD COLUMN ShowSilentPrayers INTEGER NOT NULL DEFAULT 0;
+            """),
+        (4, "LiveStateShowInstructions", """
+            ALTER TABLE LiveState ADD COLUMN ShowInstructions INTEGER NOT NULL DEFAULT 0;
             """)
     ];
 
