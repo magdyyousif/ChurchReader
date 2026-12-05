@@ -26,6 +26,7 @@ export interface TocChunkSummary {
   isInaudible: boolean;
   isSeasonal: boolean;
   matchesActiveDate: boolean;
+  isInstructionOnly?: boolean;
 }
 
 export interface TocSectionNode {

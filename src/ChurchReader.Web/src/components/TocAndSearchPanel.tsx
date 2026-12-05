@@ -14,6 +14,7 @@ interface TocAndSearchPanelProps {
   activeChunkId?: string | null;
   copticDateOverride?: string | null;
   useVespersNextDay: boolean;
+  showInstructions?: boolean;
   canControl: boolean;
   busy: boolean;
   onSelectChunk: (chunkId: string) => void;
@@ -80,6 +81,7 @@ export function TocAndSearchPanel({
   activeChunkId,
   copticDateOverride,
   useVespersNextDay,
+  showInstructions = false,
   canControl,
   busy,
   onSelectChunk,
@@ -191,14 +193,17 @@ export function TocAndSearchPanel({
 
   const renderSectionNode = (node: TocSectionNode, depth: number) => {
     const groupedChildren = groupSeasonalSlots ? groupSiblingsBySlot(node.children) : null;
-    const hasContent = node.chunks.length > 0 || node.children.length > 0;
+    const visibleChunks = showInstructions
+      ? node.chunks
+      : node.chunks.filter((ch) => !ch.isInstructionOnly || ch.id === activeChunkId);
+    const hasContent = visibleChunks.length > 0 || node.children.length > 0;
     const isExpanded = Boolean(expandedSections[node.id]);
     const hasLiveChunk = sectionContainsChunk(node, activeChunkId);
     const countBadge =
       node.children.length > 0
         ? `${node.children.length}`
-        : node.chunks.length > 0
-          ? `${node.chunks.length}`
+        : visibleChunks.length > 0
+          ? `${visibleChunks.length}`
           : null;
 
     return (
@@ -236,9 +241,9 @@ export function TocAndSearchPanel({
           )}
         </button>
 
-        {isExpanded && node.chunks.length > 0 && (
+        {isExpanded && visibleChunks.length > 0 && (
           <div className="cr-toc-chunks">
-            {node.chunks.map((ch) => {
+            {visibleChunks.map((ch) => {
               const isActive = ch.id === activeChunkId;
               return (
                 <button
@@ -251,6 +256,7 @@ export function TocAndSearchPanel({
                 >
                   <span className="cr-toc-chunk-speaker">{ch.speakerRole !== 'None' ? ch.speakerRole : '·'}</span>
                   <span className="cr-toc-chunk-label">{ch.label || ch.id}</span>
+                  {ch.isInstructionOnly && <span className="cr-mini-tag">Instructions</span>}
                   {ch.isInaudible && <span className="cr-mini-tag">Silent</span>}
                   {ch.isSeasonal && <span className="cr-mini-tag cr-mini-seasonal">Seasonal</span>}
                 </button>

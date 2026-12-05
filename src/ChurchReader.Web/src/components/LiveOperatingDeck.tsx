@@ -157,7 +157,16 @@ export function LiveOperatingDeck({
 
         {chunk ? (
           <>
-            <StanzaView chunk={chunk} compact />
+            {!showInstructions &&
+            chunk.blocks.length > 0 &&
+            chunk.blocks.every((b) => b.type === 'rubric' || b.type === 'cross_ref') ? (
+              <p className="cr-muted" data-testid="hidden-instruction-notice">
+                Instructions are currently hidden on tablets. Press <strong>Next →</strong> or switch{' '}
+                <strong>Instructions</strong> to Shown to display this note.
+              </p>
+            ) : (
+              <StanzaView chunk={chunk} compact hideInstructions={!showInstructions} />
+            )}
 
             {/* Cross-Reference 1-Tap Jump Links */}
             {crossRefIds.size > 0 && (
