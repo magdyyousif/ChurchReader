@@ -7,17 +7,21 @@ obj/
 *.db-shm
 *.db-wal
 src/ChurchReader.Server/wwwroot/assets/
+src/ChurchReader.Server/wwwroot/index.html
+src/ChurchReader.Server/data/
 
 # Node / Frontend
 node_modules/
 dist/
 .vite/
+*.tsbuildinfo
 playwright-report/
 test-results/
 
 # Python / AI PDF Importer
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/

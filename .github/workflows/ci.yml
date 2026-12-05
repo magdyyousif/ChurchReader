@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web-and-server:
+    name: Build & Test Web + .NET Server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: src/ChurchReader.Web/package-lock.json
+
+      - name: Install, Typecheck, Test & Build Web PWA
+        working-directory: src/ChurchReader.Web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore, Build & Test .NET Solution
+        run: |
+          dotnet restore ChurchReader.sln
+          dotnet build ChurchReader.sln --no-restore -c Release
+          dotnet test ChurchReader.sln --no-build -c Release --verbosity normal
+
+  pdf-importer:
+    name: Test Python AI PDF Importer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install & Run pytest
+        working-directory: tools/pdf-importer
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pytest -v
