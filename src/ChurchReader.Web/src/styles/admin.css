@@ -283,3 +283,226 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ---------- Live Operating Deck ---------- */
+
+.cr-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.cr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.cr-btn-return {
+  margin-left: auto;
+  border-color: rgba(110, 231, 156, 0.35);
+}
+
+.cr-quick-pins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.65rem;
+  background: #1b1714;
+  border: 1px solid rgba(212, 163, 89, 0.18);
+}
+
+.cr-pins-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #b8aa98;
+  margin-right: 0.25rem;
+}
+
+.cr-pin-chip {
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 163, 89, 0.3);
+  background: #27201b;
+  color: #f3ece1;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cr-pin-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cr-panel-standby {
+  border-color: rgba(229, 154, 36, 0.55);
+}
+
+.cr-deck-breadcrumb {
+  font-size: 0.9rem;
+  color: #e2d5c3;
+  margin-top: 0.2rem;
+}
+
+.cr-chunk-label-pill {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(212, 163, 89, 0.15);
+  color: #e9c27c;
+  white-space: nowrap;
+}
+
+.cr-cross-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed rgba(212, 163, 89, 0.22);
+}
+
+.cr-btn-crossref {
+  font-size: 0.84rem;
+  border-color: rgba(212, 163, 89, 0.45);
+}
+
+.cr-tokens-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(212, 163, 89, 0.16);
+}
+
+.cr-tokens-heading {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #b8aa98;
+}
+
+.cr-token-wrap {
+  position: relative;
+}
+
+.cr-token-chip {
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.45rem;
+  border: 1px dashed rgba(212, 163, 89, 0.55);
+  background: rgba(212, 163, 89, 0.1);
+  color: #f3ece1;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.cr-token-overridden {
+  border-style: solid;
+  border-color: #e59a24;
+  background: rgba(229, 154, 36, 0.2);
+}
+
+.cr-token-key {
+  color: #c9b59b;
+}
+
+.cr-token-val {
+  font-weight: 600;
+  color: #f7deb2;
+}
+
+.cr-token-tag {
+  margin-left: 0.35rem;
+  font-size: 0.7rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.25rem;
+  background: #e59a24;
+  color: #14110f;
+  font-weight: 700;
+}
+
+.cr-token-caret {
+  margin-left: 0.3rem;
+  color: #d4a359;
+}
+
+.cr-token-popover {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  min-width: 17rem;
+  z-index: 40;
+  background: #241e1a;
+  border: 1px solid rgba(212, 163, 89, 0.4);
+  border-radius: 0.6rem;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.cr-token-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #f3ece1;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.cr-token-option:hover,
+.cr-token-option.is-selected {
+  background: rgba(212, 163, 89, 0.2);
+}
+
+.cr-token-opt-ar {
+  font-family: var(--cr-font-arabic);
+  font-size: 1rem;
+  color: #e9c27c;
+}
+
+.cr-next-preview {
+  padding: 0.8rem 1rem;
+  border-radius: 0.7rem;
+  background: #171411;
+  border: 1px solid rgba(212, 163, 89, 0.14);
+  opacity: 0.82;
+}
+
+.cr-next-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cr-next-meta {
+  font-size: 0.88rem;
+  color: #d8c8b4;
+}
+
+.cr-next-lines {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+  color: #a99b89;
+}
+
+.cr-next-ar {
+  font-family: var(--cr-font-arabic);
+  font-size: 1.05rem;
+}
