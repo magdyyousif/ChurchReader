@@ -1,5 +1,5 @@
-const CACHE_NAME = 'churchreader-shell-v2';
-const SHELL_ASSETS = ['/', '/manifest.json', '/icons/church-cross.svg'];
+const CACHE_NAME = 'churchreader-shell-v3';
+const SHELL_ASSETS = ['/', '/manifest.json', '/icons/church-cross.svg', '/fonts/copticforall.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,7 +25,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Cache-first for hashed static assets (JS, CSS, bundled WOFF2 fonts)
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  if (
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/fonts/')
+  ) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
