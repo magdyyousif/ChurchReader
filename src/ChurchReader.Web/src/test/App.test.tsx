@@ -1,10 +1,21 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 
 vi.mock('../hooks/useLiveReader', () => ({
   useLiveReader: () => ({ state: null, readerCount: 0, status: 'connected' })
 }));
+
+vi.mock('../api/adminApi', async (orig) => {
+  const actual = await orig<typeof import('../api/adminApi')>();
+  return {
+    ...actual,
+    adminApi: {
+      ...actual.adminApi,
+      getAuthStatus: vi.fn().mockResolvedValue({ authenticated: false, isActiveController: false })
+    }
+  };
+});
 
 import { App } from '../App';
 
@@ -18,13 +29,14 @@ describe('App routing shell', () => {
     expect(screen.getByTestId('reader-root')).toBeInTheDocument();
   });
 
-  it('renders the admin controller view at /admin', () => {
+  it('renders the admin login screen at /admin when unauthenticated', async () => {
     render(
       <MemoryRouter initialEntries={['/admin']}>
         <App />
       </MemoryRouter>
     );
-    expect(screen.getByTestId('admin-shell')).toBeInTheDocument();
-    expect(screen.getByText('Admin Controller')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-login-screen')).toBeInTheDocument();
+    });
   });
 });

@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import './styles/fonts';
 import { App } from './App';
 import './styles/index.css';
+import './styles/admin.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

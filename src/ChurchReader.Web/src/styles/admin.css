@@ -1,0 +1,285 @@
+/* ---------- Admin Controller Styles ---------- */
+
+.cr-admin-login-wrap {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: #14110f;
+}
+
+.cr-admin-login-card {
+  width: 100%;
+  max-width: 24rem;
+  padding: 1.75rem;
+  border-radius: 1rem;
+  background: #1e1916;
+  border: 1px solid rgba(212, 163, 89, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.cr-login-icon {
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto;
+}
+
+.cr-login-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.cr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #b8aa98;
+}
+
+.cr-field input,
+.cr-field select {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(212, 163, 89, 0.28);
+  background: #14110f;
+  color: #f3ece1;
+  font-size: 1rem;
+  font-family: var(--cr-font-ui);
+}
+
+.cr-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.cr-keypad-btn {
+  height: 3rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(212, 163, 89, 0.22);
+  background: #28211d;
+  color: #f3ece1;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cr-keypad-btn:active {
+  background: #3a3029;
+}
+
+.cr-error-banner {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  background: rgba(224, 92, 75, 0.16);
+  border: 1px solid rgba(224, 92, 75, 0.45);
+  color: #ffaaa0;
+  font-size: 0.88rem;
+}
+
+/* ---------- Admin Workspace & Banner ---------- */
+
+.cr-admin-root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #12100e;
+  color: #f3ece1;
+}
+
+.cr-admin-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid rgba(212, 163, 89, 0.22);
+  background: #1b1714;
+}
+
+.cr-banner-active {
+  border-bottom-color: rgba(74, 189, 114, 0.4);
+}
+
+.cr-banner-observe {
+  border-bottom-color: rgba(229, 154, 36, 0.55);
+  background: #221b13;
+}
+
+.cr-banner-left,
+.cr-banner-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.cr-status-pill {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.cr-banner-active .cr-status-pill {
+  color: #6ee79c;
+}
+
+.cr-banner-observe .cr-status-pill {
+  color: #f6b74b;
+}
+
+.cr-banner-who {
+  font-size: 0.9rem;
+  color: #e6dac8;
+}
+
+.cr-tablet-count {
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(212, 163, 89, 0.16);
+  color: #e9c27c;
+}
+
+.cr-conn-warn {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+  background: rgba(229, 154, 36, 0.2);
+  color: #f6b74b;
+}
+
+.cr-admin-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: rgba(229, 154, 36, 0.14);
+  border-bottom: 1px solid rgba(229, 154, 36, 0.35);
+  color: #fde3b0;
+  font-size: 0.9rem;
+}
+
+.cr-observe-callout {
+  padding: 0.75rem 1rem;
+  border-radius: 0.65rem;
+  background: rgba(229, 154, 36, 0.12);
+  border: 1px solid rgba(229, 154, 36, 0.4);
+  color: #f6d594;
+  font-size: 0.9rem;
+}
+
+.cr-admin-main {
+  flex: 1 1 auto;
+  max-width: 78rem;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cr-live-preview-panel {
+  padding: 1.15rem;
+  border-radius: 0.85rem;
+  background: #1b1714;
+  border: 1px solid rgba(212, 163, 89, 0.25);
+}
+
+.cr-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cr-stanza-compact .cr-lang-en {
+  font-size: 1.05rem;
+}
+
+.cr-stanza-compact .cr-lang-cop {
+  font-size: 1.02rem;
+}
+
+.cr-stanza-compact .cr-lang-ar {
+  font-size: 1.25rem;
+}
+
+.cr-quick-step-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+/* ---------- Buttons ---------- */
+
+.cr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(212, 163, 89, 0.28);
+  background: #26201c;
+  color: #f3ece1;
+  font-family: var(--cr-font-ui);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cr-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cr-btn-primary {
+  background: #c9923d;
+  border-color: #c9923d;
+  color: #14110f;
+}
+
+.cr-btn-warning {
+  background: #e59a24;
+  border-color: #e59a24;
+  color: #14110f;
+}
+
+.cr-btn-ghost {
+  background: transparent;
+  color: #c8baaa;
+}
+
+.cr-btn-nav {
+  min-height: 3.35rem;
+  font-size: 1.05rem;
+}
+
+.cr-btn-block {
+  width: 100%;
+  min-height: 2.9rem;
+}
+
+.cr-btn-link {
+  background: none;
+  border: none;
+  color: #f6b74b;
+  font-weight: 600;
+  cursor: pointer;
+}
