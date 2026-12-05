@@ -75,6 +75,7 @@ export function TocAndSearchPanel({
   const [toc, setToc] = useState<EvaluatedBookToc | null>(initialToc ?? null);
   const [readings, setReadings] = useState<DailyReadingItem[]>(initialReadings ?? []);
   const [expandedOtherSlots, setExpandedOtherSlots] = useState<Record<string, boolean>>({});
+  const [groupSeasonalSlots, setGroupSeasonalSlots] = useState(false);
 
   // Search state
   const [query, setQuery] = useState('');
@@ -150,7 +151,7 @@ export function TocAndSearchPanel({
   };
 
   const renderSectionNode = (node: TocSectionNode, depth: number) => {
-    const groupedChildren = groupSiblingsBySlot(node.children);
+    const groupedChildren = groupSeasonalSlots ? groupSiblingsBySlot(node.children) : null;
 
     return (
       <div
@@ -159,7 +160,14 @@ export function TocAndSearchPanel({
         data-section-id={node.id}
       >
         <div className="cr-toc-section-title">
-          <span>{node.titleEn}</span>
+          <span>
+            {node.titleEn}
+            {node.slotKey && node.isSelectedForSlot && (
+              <span className="cr-mini-tag cr-mini-seasonal" style={{ marginLeft: '0.45rem' }}>
+                ★ Today
+              </span>
+            )}
+          </span>
           {node.titleAr && (
             <span className="cr-toc-title-ar" dir="rtl">
               {node.titleAr}
@@ -190,42 +198,44 @@ export function TocAndSearchPanel({
           </div>
         )}
 
-        {groupedChildren.length > 0 && (
+        {node.children.length > 0 && (
           <div className="cr-toc-children">
-            {groupedChildren.map((entry, idx) => {
-              if (entry.kind === 'single') {
-                return renderSectionNode(entry.nodes[0], depth + 1);
-              }
+            {groupedChildren
+              ? groupedChildren.map((entry, idx) => {
+                  if (entry.kind === 'single') {
+                    return renderSectionNode(entry.nodes[0], depth + 1);
+                  }
 
-              const slotKey = entry.slotKey ?? `slot-${idx}`;
-              const activeVariants = entry.nodes.filter((n) => n.isSelectedForSlot);
-              const otherVariants = entry.nodes.filter((n) => !n.isSelectedForSlot);
-              const isExpanded = Boolean(expandedOtherSlots[slotKey]);
+                  const slotKey = entry.slotKey ?? `slot-${idx}`;
+                  const activeVariants = entry.nodes.filter((n) => n.isSelectedForSlot);
+                  const otherVariants = entry.nodes.filter((n) => !n.isSelectedForSlot);
+                  const isExpanded = Boolean(expandedOtherSlots[slotKey]);
 
-              return (
-                <div key={slotKey} className="cr-toc-slot-group" data-testid={`slot-group-${slotKey}`}>
-                  {activeVariants.map((v) => renderSectionNode(v, depth + 1))}
+                  return (
+                    <div key={slotKey} className="cr-toc-slot-group" data-testid={`slot-group-${slotKey}`}>
+                      {activeVariants.map((v) => renderSectionNode(v, depth + 1))}
 
-                  {otherVariants.length > 0 && (
-                    <div className="cr-other-seasons">
-                      <button
-                        type="button"
-                        className="cr-other-seasons-toggle"
-                        onClick={() => toggleOtherSlot(slotKey)}
-                        data-testid={`other-seasons-toggle-${slotKey}`}
-                      >
-                        {isExpanded ? '▾' : '▸'} Other Seasons ({otherVariants.length})
-                      </button>
-                      {isExpanded && (
-                        <div className="cr-other-seasons-list">
-                          {otherVariants.map((v) => renderSectionNode(v, depth + 1))}
+                      {otherVariants.length > 0 && (
+                        <div className="cr-other-seasons">
+                          <button
+                            type="button"
+                            className="cr-other-seasons-toggle"
+                            onClick={() => toggleOtherSlot(slotKey)}
+                            data-testid={`other-seasons-toggle-${slotKey}`}
+                          >
+                            {isExpanded ? '▾' : '▸'} Other Seasons ({otherVariants.length})
+                          </button>
+                          {isExpanded && (
+                            <div className="cr-other-seasons-list">
+                              {otherVariants.map((v) => renderSectionNode(v, depth + 1))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })
+              : node.children.map((child) => renderSectionNode(child, depth + 1))}
           </div>
         )}
       </div>
@@ -286,7 +296,7 @@ export function TocAndSearchPanel({
             </div>
           )}
 
-          {/* Book Selector */}
+          {/* Book Selector & Exact Book Order Toggle */}
           <label className="cr-field cr-book-select-field">
             <span>Prayer Book</span>
             <select
@@ -302,12 +312,20 @@ export function TocAndSearchPanel({
             </select>
           </label>
 
-          {/* Canonical Section Tree */}
+          <label className="cr-checkbox-inline" style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.45rem', alignItems: 'center', fontSize: '0.84rem' }}>
+            <input
+              type="checkbox"
+              checked={groupSeasonalSlots}
+              onChange={(e) => setGroupSeasonalSlots(e.target.checked)}
+              data-testid="toggle-group-seasonal-slots"
+            />
+            <span>Collapse non-matching seasonal variants</span>
+          </label>
+
+          {/* Canonical Section Tree (Exact Book Order by default) */}
           <div className="cr-toc-tree" data-testid="toc-tree">
             {toc ? (
-              groupSiblingsBySlot(toc.sections).map((entry) =>
-                entry.nodes.map((node) => renderSectionNode(node, 0))
-              )
+              toc.sections.map((node) => renderSectionNode(node, 0))
             ) : (
               <p className="cr-muted">Loading table of contents…</p>
             )}

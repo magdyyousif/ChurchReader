@@ -99,4 +99,5 @@ public sealed record LiveStateRecord(
     string? ActiveControllerId,
     string? ActiveControllerName,
     int Revision,
-    string UpdatedAt);
+    string UpdatedAt,
+    bool ShowSilentPrayers = false);

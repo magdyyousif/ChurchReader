@@ -164,21 +164,24 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
 
     public async Task<IReadOnlyList<SectionRecord>> GetPinnedSectionsAsync(CancellationToken ct = default)
     {
-        await using var conn = connectionFactory.CreateConnection();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT s.Id, s.BookId, s.ParentSectionId, s.TitleEn, s.TitleAr, s.TitleCop,
-                   s.CanonicalOrder, s.SlotKey, s.LiturgicalRuleJson, s.IsPinnedQuickJump, s.SourcePageRange
-            FROM Section s
-            INNER JOIN Book b ON b.Id = s.BookId
-            WHERE s.IsPinnedQuickJump = 1
-            ORDER BY b.CanonicalOrder ASC, s.CanonicalOrder ASC, s.Id ASC;
-            """;
+        // Preserve exact book-wide canonical traversal order (Book -> Service -> Subsection)
+        var books = await GetBooksAsync(ct);
         var results = new List<SectionRecord>();
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        foreach (var book in books)
         {
-            results.Add(ReadSection(reader));
+            var tree = await GetSectionTreeAsync(book.Id, ct);
+            void CollectPinned(IReadOnlyList<SectionTreeNode> nodes)
+            {
+                foreach (var node in nodes)
+                {
+                    if (node.Section.IsPinnedQuickJump)
+                    {
+                        results.Add(node.Section);
+                    }
+                    CollectPinned(node.Children);
+                }
+            }
+            CollectPinned(tree);
         }
         return results;
     }

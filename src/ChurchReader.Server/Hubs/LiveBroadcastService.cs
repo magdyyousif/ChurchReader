@@ -83,7 +83,13 @@ public sealed class LiveBroadcastService
 
                 resolvedChunk = await _variableResolver.ResolveChunkAsync(ctx.Chunk, day, overrides, null, ct);
 
-                var (prevId, nextId) = await ComputeAdjacentChunksAsync(ctx.Book.Id, ctx.Chunk.Id, state.ActivePlaylistId, day, ct);
+                var (prevId, nextId) = await ComputeAdjacentChunksAsync(
+                    ctx.Book.Id,
+                    ctx.Chunk.Id,
+                    state.ActivePlaylistId,
+                    day,
+                    state.ShowSilentPrayers,
+                    ct);
                 prevChunkId = prevId;
                 nextChunkId = nextId;
 
@@ -122,7 +128,8 @@ public sealed class LiveBroadcastService
             ActiveControllerId: state.ActiveControllerId,
             ActiveControllerName: state.ActiveControllerName,
             ConnectedReaderCount: _tracker.ReaderCount,
-            UpdatedAt: state.UpdatedAt);
+            UpdatedAt: state.UpdatedAt,
+            ShowSilentPrayers: state.ShowSilentPrayers);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -171,6 +178,12 @@ public sealed class LiveBroadcastService
             : "warm-dark";
 
         await _liveStateRepo.UpdateAsync(s => s with { Theme = normalized }, ct);
+        return await BroadcastCurrentSnapshotAsync(ct);
+    }
+
+    public async Task<LiveStatePayload> SetShowSilentPrayersAsync(bool showSilentPrayers, CancellationToken ct = default)
+    {
+        await _liveStateRepo.UpdateAsync(s => s with { ShowSilentPrayers = showSilentPrayers }, ct);
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
@@ -223,8 +236,11 @@ public sealed class LiveBroadcastService
                      ?? throw new KeyNotFoundException($"Playlist '{playlistId}' not found.");
             if (jumpToStart)
             {
-                var ordered = await _playlistRepo.GetOrderedChunkIdsAsync(pl.Playlist.Id, ct);
-                nextChunkId = ordered.FirstOrDefault();
+                var currentState = await _liveStateRepo.GetAsync(ct);
+                var ordered = await _playlistRepo.GetOrderedChunkRefsAsync(pl.Playlist.Id, ct);
+                nextChunkId = currentState.ShowSilentPrayers
+                    ? ordered.FirstOrDefault().Id
+                    : (ordered.FirstOrDefault(c => !c.IsInaudible).Id ?? ordered.FirstOrDefault().Id);
             }
         }
 
@@ -285,14 +301,21 @@ public sealed class LiveBroadcastService
         string activeChunkId,
         string? activePlaylistId,
         LiturgicalDayInfo day,
+        bool showSilentPrayers,
         CancellationToken ct)
     {
         var sequence = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(activePlaylistId))
         {
-            var playlistChunks = await _playlistRepo.GetOrderedChunkIdsAsync(activePlaylistId, ct);
-            sequence.AddRange(playlistChunks);
+            var playlistChunks = await _playlistRepo.GetOrderedChunkRefsAsync(activePlaylistId, ct);
+            foreach (var (id, isInaudible) in playlistChunks)
+            {
+                if (showSilentPrayers || !isInaudible || id == activeChunkId)
+                {
+                    sequence.Add(id);
+                }
+            }
         }
         else
         {
@@ -310,7 +333,8 @@ public sealed class LiveBroadcastService
                         {
                             foreach (var ch in node.Chunks)
                             {
-                                if (ch.MatchesActiveDate || ch.Id == activeChunkId)
+                                var audibleAllowed = showSilentPrayers || !ch.IsInaudible;
+                                if ((ch.MatchesActiveDate && audibleAllowed) || ch.Id == activeChunkId)
                                 {
                                     sequence.Add(ch.Id);
                                 }

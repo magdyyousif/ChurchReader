@@ -130,6 +130,9 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
                 TextCop,
                 tokenize = 'unicode61 remove_diacritics 2'
             );
+            """),
+        (3, "LiveStateShowSilentPrayers", """
+            ALTER TABLE LiveState ADD COLUMN ShowSilentPrayers INTEGER NOT NULL DEFAULT 0;
             """)
     ];
 

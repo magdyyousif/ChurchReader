@@ -40,7 +40,8 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
                 ActiveControllerId = $activeControllerId,
                 ActiveControllerName = $activeControllerName,
                 Revision = $revision,
-                UpdatedAt = $updatedAt
+                UpdatedAt = $updatedAt,
+                ShowSilentPrayers = $showSilentPrayers
             WHERE SingletonId = 1;
             """;
         cmd.Parameters.AddWithValue("$activeChunkId", (object?)next.ActiveChunkId ?? DBNull.Value);
@@ -54,6 +55,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.Parameters.AddWithValue("$activeControllerName", (object?)next.ActiveControllerName ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$revision", next.Revision);
         cmd.Parameters.AddWithValue("$updatedAt", next.UpdatedAt);
+        cmd.Parameters.AddWithValue("$showSilentPrayers", next.ShowSilentPrayers ? 1 : 0);
         await cmd.ExecuteNonQueryAsync(ct);
 
         await tx.CommitAsync(ct);
@@ -70,7 +72,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.CommandText = """
             SELECT ActiveChunkId, ActivePlaylistId, Mode, Theme, CopticDateOverride,
                    UseVespersNextDay, VariableOverridesJson, ActiveControllerId,
-                   ActiveControllerName, Revision, UpdatedAt
+                   ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers
             FROM LiveState
             WHERE SingletonId = 1;
             """;
@@ -91,6 +93,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
             ActiveControllerId: reader.IsDBNull(7) ? null : reader.GetString(7),
             ActiveControllerName: reader.IsDBNull(8) ? null : reader.GetString(8),
             Revision: reader.GetInt32(9),
-            UpdatedAt: reader.GetString(10));
+            UpdatedAt: reader.GetString(10),
+            ShowSilentPrayers: reader.GetInt32(11) != 0);
     }
 }

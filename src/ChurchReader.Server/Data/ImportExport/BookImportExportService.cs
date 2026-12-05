@@ -313,6 +313,70 @@ public sealed class BookImportExportService(
                 await cmd.ExecuteNonQueryAsync(ct);
             }
         }
+
+        // Prune stale chunks & sections of this book that are no longer in the imported package
+        var incomingSectionIds = new HashSet<string>(orderedSections.Select(s => s.Id), StringComparer.Ordinal);
+        var incomingChunkIds = new HashSet<string>(
+            orderedSections.SelectMany(s => s.Chunks).Select(c => c.Id),
+            StringComparer.Ordinal);
+
+        var staleChunkIds = new List<string>();
+        await using (var q = conn.CreateCommand())
+        {
+            q.Transaction = tx;
+            q.CommandText = """
+                SELECT c.Id
+                FROM Chunk c
+                INNER JOIN Section s ON s.Id = c.SectionId
+                WHERE s.BookId = $bookId;
+                """;
+            q.Parameters.AddWithValue("$bookId", package.Book.Id);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                var id = r.GetString(0);
+                if (!incomingChunkIds.Contains(id))
+                {
+                    staleChunkIds.Add(id);
+                }
+            }
+        }
+
+        foreach (var staleChunkId in staleChunkIds)
+        {
+            await using var del = conn.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM Chunk WHERE Id = $id;";
+            del.Parameters.AddWithValue("$id", staleChunkId);
+            await del.ExecuteNonQueryAsync(ct);
+        }
+
+        var staleSectionIds = new List<string>();
+        await using (var q = conn.CreateCommand())
+        {
+            q.Transaction = tx;
+            q.CommandText = "SELECT Id FROM Section WHERE BookId = $bookId;";
+            q.Parameters.AddWithValue("$bookId", package.Book.Id);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                var id = r.GetString(0);
+                if (!incomingSectionIds.Contains(id))
+                {
+                    staleSectionIds.Add(id);
+                }
+            }
+        }
+
+        // Delete stale sections (children before parents via simple multi-pass or cascade)
+        foreach (var staleSecId in staleSectionIds)
+        {
+            await using var del = conn.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM Section WHERE Id = $id;";
+            del.Parameters.AddWithValue("$id", staleSecId);
+            await del.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static async Task UpsertVariablesInternalAsync(

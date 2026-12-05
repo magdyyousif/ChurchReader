@@ -200,10 +200,18 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
 
     public async Task<IReadOnlyList<string>> GetOrderedChunkIdsAsync(string playlistId, CancellationToken ct = default)
     {
+        var refs = await GetOrderedChunkRefsAsync(playlistId, ct);
+        return refs.Select(r => r.Id).ToList();
+    }
+
+    public async Task<IReadOnlyList<(string Id, bool IsInaudible)>> GetOrderedChunkRefsAsync(
+        string playlistId,
+        CancellationToken ct = default)
+    {
         await using var conn = connectionFactory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT c.Id
+            SELECT c.Id, c.IsInaudible
             FROM PlaylistItem i
             INNER JOIN Chunk c ON c.SectionId = i.SectionId
             WHERE i.PlaylistId = $playlistId
@@ -212,12 +220,12 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
             """;
         cmd.Parameters.AddWithValue("$playlistId", playlistId);
 
-        var ids = new List<string>();
+        var items = new List<(string Id, bool IsInaudible)>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            ids.Add(r.GetString(0));
+            items.Add((r.GetString(0), r.GetInt32(1) != 0));
         }
-        return ids;
+        return items;
     }
 }
