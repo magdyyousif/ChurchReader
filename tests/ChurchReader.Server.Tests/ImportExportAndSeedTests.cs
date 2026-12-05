@@ -117,6 +117,9 @@ public sealed class ImportExportAndSeedTests : IDisposable
                 })));
 
         using var clientA = appA.CreateClient();
+        var loginA = await clientA.PostAsJsonAsync("/api/auth/login", new { pin = "1234", deviceName = "Admin A" });
+        Assert.Equal(HttpStatusCode.OK, loginA.StatusCode);
+
         var exportResp = await clientA.GetAsync("/api/admin/export-library");
         Assert.Equal(HttpStatusCode.OK, exportResp.StatusCode);
         var backup = await exportResp.Content.ReadFromJsonAsync<LibraryBackupDto>(BookImportExportService.CanonicalJsonOptions);
@@ -134,6 +137,9 @@ public sealed class ImportExportAndSeedTests : IDisposable
                 })));
 
         using var clientB = appB.CreateClient();
+        var loginB = await clientB.PostAsJsonAsync("/api/auth/login", new { pin = "1234", deviceName = "Admin B" });
+        Assert.Equal(HttpStatusCode.OK, loginB.StatusCode);
+
         var importResp = await clientB.PostAsJsonAsync("/api/admin/import-library", backup, BookImportExportService.CanonicalJsonOptions);
         Assert.Equal(HttpStatusCode.OK, importResp.StatusCode);
 

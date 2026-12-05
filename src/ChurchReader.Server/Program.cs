@@ -1,8 +1,11 @@
+using ChurchReader.Server.Auth;
 using ChurchReader.Server.Calendar;
 using ChurchReader.Server.Data;
 using ChurchReader.Server.Data.ImportExport;
 using ChurchReader.Server.Data.Search;
 using ChurchReader.Server.Data.Seed;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +24,37 @@ builder.Services.AddSingleton<CopticCalendarService>();
 builder.Services.AddSingleton<LiturgicalRuleEvaluator>();
 builder.Services.AddSingleton<LiturgicalVariableResolver>();
 builder.Services.AddSingleton<TocService>();
+builder.Services.AddSingleton<AdminAuthService>();
+builder.Services.AddSingleton<ControllerLockService>();
+
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "ChurchReader.Admin";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(12);
+        options.SlidingExpiration = true;
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnRedirectToLogin = ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            },
+            OnRedirectToAccessDenied = ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("Admin", policy => policy.RequireRole("Admin"));
+
 builder.Services.AddSignalR();
 
 var app = builder.Build();
@@ -35,6 +69,8 @@ if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase) || opts.SeedOnStar
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/api/health", () => Results.Ok(new
 {
@@ -69,26 +105,121 @@ app.MapGet("/api/search", async (string? q, string? bookId, int? limit, SearchRe
     return Results.Ok(hits);
 });
 
+app.MapPost("/api/auth/login", async (
+    LoginRequest req,
+    HttpContext http,
+    AdminAuthService authService,
+    ControllerLockService lockService,
+    CancellationToken ct) =>
+{
+    var clientKey = http.Connection.RemoteIpAddress?.ToString() ?? "local";
+    if (authService.IsRateLimited(clientKey))
+    {
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+
+    if (!authService.VerifyPin(req.Pin, clientKey))
+    {
+        return Results.Unauthorized();
+    }
+
+    var controllerId = Guid.NewGuid().ToString("N");
+    var deviceName = string.IsNullOrWhiteSpace(req.DeviceName)
+        ? "Admin Controller"
+        : req.DeviceName.Trim();
+
+    var principal = AdminAuthService.CreatePrincipal(controllerId, deviceName);
+    await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+
+    var state = await lockService.ClaimIfUnoccupiedAsync(controllerId, deviceName, ct);
+    var isActive = string.Equals(state.ActiveControllerId, controllerId, StringComparison.Ordinal);
+
+    return Results.Ok(new AuthStatusResponse(
+        Authenticated: true,
+        ControllerId: controllerId,
+        ControllerName: deviceName,
+        IsActiveController: isActive,
+        ActiveControllerId: state.ActiveControllerId,
+        ActiveControllerName: state.ActiveControllerName));
+});
+
+app.MapPost("/api/auth/logout", async (
+    HttpContext http,
+    ControllerLockService lockService,
+    CancellationToken ct) =>
+{
+    var (controllerId, _) = AdminAuthService.ExtractController(http.User);
+    if (!string.IsNullOrEmpty(controllerId))
+    {
+        await lockService.ReleaseControlAsync(controllerId, ct);
+    }
+
+    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.Ok(new { loggedOut = true });
+});
+
+app.MapGet("/api/auth/me", async (
+    HttpContext http,
+    ControllerLockService lockService,
+    CancellationToken ct) =>
+{
+    var (controllerId, controllerName) = AdminAuthService.ExtractController(http.User);
+    var (isActive, state) = await lockService.CheckActiveControllerAsync(controllerId, ct);
+
+    return Results.Ok(new AuthStatusResponse(
+        Authenticated: !string.IsNullOrEmpty(controllerId),
+        ControllerId: controllerId,
+        ControllerName: controllerName,
+        IsActiveController: isActive,
+        ActiveControllerId: state.ActiveControllerId,
+        ActiveControllerName: state.ActiveControllerName));
+});
+
+app.MapPost("/api/admin/take-over", async (
+    HttpContext http,
+    ControllerLockService lockService,
+    CancellationToken ct) =>
+{
+    var (controllerId, controllerName) = AdminAuthService.ExtractController(http.User);
+    if (string.IsNullOrEmpty(controllerId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var state = await lockService.TakeOverControlAsync(controllerId, controllerName ?? "Admin Controller", ct);
+    return Results.Ok(new AuthStatusResponse(
+        Authenticated: true,
+        ControllerId: controllerId,
+        ControllerName: controllerName,
+        IsActiveController: true,
+        ActiveControllerId: state.ActiveControllerId,
+        ActiveControllerName: state.ActiveControllerName));
+}).RequireAuthorization("Admin");
+
+app.MapPost("/api/admin/live/verify-control", () => Results.Ok(new { active = true }))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
 app.MapPost("/api/admin/import-book", async (BookPackageDto package, BookImportExportService svc, CancellationToken ct) =>
 {
     await svc.ImportBookAsync(package, ct);
     return Results.Ok(new { imported = true, bookId = package.Book.Id });
-});
+}).RequireAuthorization("Admin");
 
 app.MapGet("/api/admin/export-book/{bookId}", async (string bookId, BookImportExportService svc, CancellationToken ct) =>
 {
     var exported = await svc.ExportBookAsync(bookId, ct);
     return exported is null ? Results.NotFound() : Results.Ok(exported);
-});
+}).RequireAuthorization("Admin");
 
 app.MapGet("/api/admin/export-library", async (BookImportExportService svc, CancellationToken ct) =>
-    Results.Ok(await svc.ExportLibraryAsync(ct)));
+    Results.Ok(await svc.ExportLibraryAsync(ct))).RequireAuthorization("Admin");
 
 app.MapPost("/api/admin/import-library", async (LibraryBackupDto backup, BookImportExportService svc, CancellationToken ct) =>
 {
     await svc.ImportLibraryAsync(backup, ct);
     return Results.Ok(new { imported = true, bookCount = backup.Books.Count });
-});
+}).RequireAuthorization("Admin");
 
 app.MapGet("/api/calendar/day", (string? date, string? copticDate, bool? vespers, CopticCalendarService cal) =>
 {
@@ -167,7 +298,7 @@ app.MapPut("/api/profile", async (
         await repo.UpsertChurchProfileEntryAsync(entry, ct);
     }
     return Results.Ok(await repo.GetChurchProfileAsync(ct));
-});
+}).RequireAuthorization("Admin");
 
 app.MapGet("/api/chunks/{chunkId}/resolved", async (
     string chunkId,
