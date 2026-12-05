@@ -33,11 +33,13 @@ public sealed record LiveStatePayload(
     string? ActiveControllerId,
     string? ActiveControllerName,
     int ConnectedReaderCount,
-    string UpdatedAt);
+    string UpdatedAt,
+    bool ShowSilentPrayers = false);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);
 public sealed record SetThemeRequest(string Theme);
+public sealed record SetSilentPrayersRequest(bool ShowSilentPrayers);
 public sealed record SetCalendarOverrideRequest(string? CopticDateOverride, bool UseVespersNextDay);
 public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
 public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToStart = true);

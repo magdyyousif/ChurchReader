@@ -173,6 +173,11 @@ export function AdminPage({
     void runAction(() => adminApi.setTheme(nextTheme));
   };
 
+  const handleToggleSilentPrayers = () => {
+    const nextShow = !Boolean(state?.showSilentPrayers);
+    void runAction(() => adminApi.setShowSilentPrayers(nextShow));
+  };
+
   const handleUpdateCalendar = (copticDateOverride: string | null, useVespersNextDay: boolean) => {
     void runAction(() => adminApi.setCalendarOverride(copticDateOverride, useVespersNextDay));
   };
@@ -317,6 +322,7 @@ export function AdminPage({
             onJumpToSection={handleJumpToSection}
             onToggleMode={handleToggleMode}
             onToggleTheme={handleToggleTheme}
+            onToggleSilentPrayers={handleToggleSilentPrayers}
             onOverrideVariable={handleOverrideVariable}
           />
         </div>

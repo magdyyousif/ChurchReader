@@ -109,6 +109,7 @@ export interface LiveStatePayload {
   activeControllerName?: string | null;
   connectedReaderCount: number;
   updatedAt: string;
+  showSilentPrayers?: boolean;
 }
 
 export interface ControlTransferEvent {

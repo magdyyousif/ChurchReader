@@ -32,7 +32,25 @@ export function SettingsPage({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const { readerCount, status } = useLiveReader({ role: 'admin', disableNetwork });
+  const { state, readerCount, status } = useLiveReader({ role: 'admin', disableNetwork });
+  const showSilentPrayers = Boolean(state?.showSilentPrayers);
+
+  const handleToggleSilentPrayers = async (checked: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await adminApi.setShowSilentPrayers(checked);
+      setMessage(
+        checked
+          ? 'Silent (inaudible) prayers will now be included when pressing Next/Previous.'
+          : 'Silent (inaudible) prayers will now be skipped automatically when pressing Next/Previous.'
+      );
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (disableNetwork || initialAuth !== null) return;
@@ -167,6 +185,34 @@ export function SettingsPage({
       </div>
 
       <main className="cr-admin-main">
+        {/* Live Playback Settings */}
+        <section className="cr-panel-box">
+          <div className="cr-panel-header">
+            <div>
+              <span className="cr-eyebrow">Live Playback Settings</span>
+              <p className="cr-muted cr-modal-sub">
+                Control how the Next / Previous buttons step through silent priest prayers.
+              </p>
+            </div>
+          </div>
+          <label
+            className="cr-checkbox-inline"
+            style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', cursor: 'pointer' }}
+          >
+            <input
+              type="checkbox"
+              checked={showSilentPrayers}
+              disabled={busy || !auth.isActiveController}
+              onChange={(e) => void handleToggleSilentPrayers(e.target.checked)}
+              data-testid="settings-show-silent-prayers"
+            />
+            <span>
+              <strong>Display silent (inaudible) prayers</strong> when stepping with Next / Previous
+              {!auth.isActiveController && ' (Take Over Control to change)'}
+            </span>
+          </label>
+        </section>
+
         {/* Clergy & Church Profile */}
         <section className="cr-panel-box">
           <form onSubmit={handleSaveProfile} className="cr-editor-form">

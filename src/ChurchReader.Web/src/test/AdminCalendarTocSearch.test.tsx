@@ -174,7 +174,16 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     expect(screen.getByTestId('coptic-season-badge')).toHaveTextContent('Feast of the Nativity');
     expect(screen.getByTestId('coptic-override-pill')).toBeInTheDocument();
 
-    // Nativity variant shown inline; Annual + Lent folded under "Other Seasons (2)"
+    // By default, all sections appear in exact canonical book order (Annual, Nativity, Lent)
+    const renderedChunks = screen.getAllByTestId(/^toc-chunk-/);
+    expect(renderedChunks.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'toc-chunk-c-ann',
+      'toc-chunk-c-nat',
+      'toc-chunk-c-lent'
+    ]);
+
+    // Enabling "Collapse non-matching seasonal variants" folds Annual + Lent under "Other Seasons (2)"
+    fireEvent.click(screen.getByTestId('toggle-group-seasonal-slots'));
     expect(screen.getByTestId('toc-chunk-c-nat')).toBeInTheDocument();
     expect(screen.queryByTestId('toc-chunk-c-ann')).not.toBeInTheDocument();
     expect(screen.getByTestId('other-seasons-toggle-vespers.gospel-response')).toHaveTextContent('Other Seasons (2)');
@@ -183,6 +192,15 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     fireEvent.click(screen.getByTestId('other-seasons-toggle-vespers.gospel-response'));
     expect(screen.getByTestId('toc-chunk-c-ann')).toBeInTheDocument();
     expect(screen.getByTestId('toc-chunk-c-lent')).toBeInTheDocument();
+
+    // Toggling Silent Prayers calls setShowSilentPrayers(true)
+    const silentSpy = vi.spyOn(adminApi, 'setShowSilentPrayers').mockResolvedValue({
+      ...sampleLive,
+      showSilentPrayers: true
+    });
+    expect(screen.getByTestId('toggle-silent-prayers-btn')).toHaveTextContent('Silent Prayers: Skipped');
+    fireEvent.click(screen.getByTestId('toggle-silent-prayers-btn'));
+    await waitFor(() => expect(silentSpy).toHaveBeenCalledWith(true));
 
     // 1-tap Today's Readings jumps directly to Katameros reading
     fireEvent.click(screen.getByTestId('today-reading-kat-04-29'));

@@ -16,6 +16,7 @@ interface LiveOperatingDeckProps {
   onJumpToSection: (sectionId: string) => void;
   onToggleMode: () => void;
   onToggleTheme: () => void;
+  onToggleSilentPrayers?: () => void;
   onOverrideVariable: (key: string, optionId: string | null) => void;
 }
 
@@ -32,12 +33,14 @@ export function LiveOperatingDeck({
   onJumpToSection,
   onToggleMode,
   onToggleTheme,
+  onToggleSilentPrayers,
   onOverrideVariable
 }: LiveOperatingDeckProps) {
   const [openTokenKey, setOpenTokenKey] = useState<string | null>(null);
 
   const isStandby = state?.mode === 'Standby';
   const isWarmLight = state?.theme === 'warm-light';
+  const showSilentPrayers = Boolean(state?.showSilentPrayers);
   const chunk = state?.chunk ?? null;
   const breadcrumb = state
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
@@ -77,6 +80,19 @@ export function LiveOperatingDeck({
         >
           {isWarmLight ? '☀ Warm Light (Switch Dark)' : '☾ Warm Dark (Switch Light)'}
         </button>
+
+        {onToggleSilentPrayers && (
+          <button
+            type="button"
+            className={`cr-btn ${showSilentPrayers ? 'cr-btn-primary' : ''}`}
+            disabled={!canControl || busy}
+            onClick={onToggleSilentPrayers}
+            data-testid="toggle-silent-prayers-btn"
+            title="When off, Next/Previous skip silent priest prayers"
+          >
+            {showSilentPrayers ? '🔊 Silent Prayers: Shown' : '🔇 Silent Prayers: Skipped'}
+          </button>
+        )}
 
         <button
           type="button"
