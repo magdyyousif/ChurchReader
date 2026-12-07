@@ -4,6 +4,7 @@ namespace ChurchReader.Server.Data;
 
 public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
 {
+    private static readonly object MigrationLock = new();
     private static readonly (int Version, string Name, string Sql)[] Migrations =
     [
         (1, "InitialCoreSchema", """
@@ -136,10 +137,21 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             """),
         (4, "LiveStateShowInstructions", """
             ALTER TABLE LiveState ADD COLUMN ShowInstructions INTEGER NOT NULL DEFAULT 0;
+            """),
+        (5, "LiveStateSeasonOverride", """
+            ALTER TABLE LiveState ADD COLUMN SeasonOverride TEXT;
             """)
     ];
 
     public void Migrate()
+    {
+        lock (MigrationLock)
+        {
+            MigrateCore();
+        }
+    }
+
+    private void MigrateCore()
     {
         using var conn = connectionFactory.CreateConnection();
 

@@ -39,6 +39,16 @@ public sealed record UpsertPlaylistRequest(
     string? Description,
     IReadOnlyList<UpsertPlaylistItemInput> Items);
 
+public sealed record PlaylistChunkRef(
+    string Id,
+    string SectionId,
+    string? ParentSectionId,
+    string? SectionSlotKey,
+    string? SectionLiturgicalRuleJson,
+    string? ChunkLiturgicalRuleJson,
+    bool IsInaudible,
+    bool IsInstructionOnly);
+
 public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactory)
 {
     public async Task<IReadOnlyList<PlaylistSummary>> GetPlaylistsAsync(CancellationToken ct = default)
@@ -205,15 +215,18 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
         return refs.Select(r => r.Id).ToList();
     }
 
-    public async Task<IReadOnlyList<(string Id, bool IsInaudible, bool IsInstructionOnly)>> GetOrderedChunkRefsAsync(
+    public async Task<IReadOnlyList<PlaylistChunkRef>> GetOrderedChunkRefsAsync(
         string playlistId,
         CancellationToken ct = default)
     {
         await using var conn = connectionFactory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT c.Id, c.IsInaudible, c.BlocksJson
+            SELECT c.Id, c.SectionId, s.ParentSectionId, s.SlotKey,
+                   s.LiturgicalRuleJson, c.LiturgicalRuleJson,
+                   c.IsInaudible, c.BlocksJson
             FROM PlaylistItem i
+            INNER JOIN Section s ON s.Id = i.SectionId
             INNER JOIN Chunk c ON c.SectionId = i.SectionId
             WHERE i.PlaylistId = $playlistId
               AND i.IsSkipped = 0
@@ -221,12 +234,20 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
             """;
         cmd.Parameters.AddWithValue("$playlistId", playlistId);
 
-        var items = new List<(string Id, bool IsInaudible, bool IsInstructionOnly)>();
+        var items = new List<PlaylistChunkRef>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
-            var blocksJson = r.IsDBNull(2) ? null : r.GetString(2);
-            items.Add((r.GetString(0), r.GetInt32(1) != 0, TocService.IsInstructionOnlyBlocksJson(blocksJson)));
+            var blocksJson = r.IsDBNull(7) ? null : r.GetString(7);
+            items.Add(new PlaylistChunkRef(
+                Id: r.GetString(0),
+                SectionId: r.GetString(1),
+                ParentSectionId: r.IsDBNull(2) ? null : r.GetString(2),
+                SectionSlotKey: r.IsDBNull(3) ? null : r.GetString(3),
+                SectionLiturgicalRuleJson: r.IsDBNull(4) ? null : r.GetString(4),
+                ChunkLiturgicalRuleJson: r.IsDBNull(5) ? null : r.GetString(5),
+                IsInaudible: r.GetInt32(6) != 0,
+                IsInstructionOnly: TocService.IsInstructionOnlyBlocksJson(blocksJson)));
         }
         return items;
     }

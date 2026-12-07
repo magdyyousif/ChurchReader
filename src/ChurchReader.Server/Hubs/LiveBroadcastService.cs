@@ -18,6 +18,7 @@ public sealed class LiveBroadcastService
     private readonly PlaylistRepository _playlistRepo;
     private readonly LiturgicalVariableRepository _variableRepo;
     private readonly CopticCalendarService _calendar;
+    private readonly LiturgicalRuleEvaluator _ruleEvaluator;
     private readonly LiturgicalVariableResolver _variableResolver;
     private readonly TocService _tocService;
     private readonly ReaderConnectionTracker _tracker;
@@ -29,6 +30,7 @@ public sealed class LiveBroadcastService
         PlaylistRepository playlistRepo,
         LiturgicalVariableRepository variableRepo,
         CopticCalendarService calendar,
+        LiturgicalRuleEvaluator ruleEvaluator,
         LiturgicalVariableResolver variableResolver,
         TocService tocService,
         ReaderConnectionTracker tracker,
@@ -40,6 +42,7 @@ public sealed class LiveBroadcastService
         _playlistRepo = playlistRepo;
         _variableRepo = variableRepo;
         _calendar = calendar;
+        _ruleEvaluator = ruleEvaluator;
         _variableResolver = variableResolver;
         _tocService = tocService;
         _tracker = tracker;
@@ -131,7 +134,8 @@ public sealed class LiveBroadcastService
             ConnectedReaderCount: _tracker.ReaderCount,
             UpdatedAt: state.UpdatedAt,
             ShowSilentPrayers: state.ShowSilentPrayers,
-            ShowInstructions: state.ShowInstructions);
+            ShowInstructions: state.ShowInstructions,
+            SeasonOverride: state.SeasonOverride);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -198,22 +202,35 @@ public sealed class LiveBroadcastService
     public async Task<LiveStatePayload> SetCalendarOverrideAsync(
         string? copticDateOverride,
         bool useVespersNextDay,
+        string? seasonOverride = null,
         CancellationToken ct = default)
     {
-        string? validated = null;
+        string? validatedDate = null;
         if (!string.IsNullOrWhiteSpace(copticDateOverride))
         {
             if (!CopticDate.TryParseIso(copticDateOverride, out var parsed))
             {
                 throw new ArgumentException("Invalid copticDateOverride. Expected YYYY-MM-DD (e.g. 1741-04-29).");
             }
-            validated = parsed.IsoKey;
+            validatedDate = parsed.IsoKey;
+        }
+
+        string? validatedSeason = null;
+        if (!string.IsNullOrWhiteSpace(seasonOverride))
+        {
+            var def = CopticSeasonCatalog.FindById(seasonOverride);
+            if (def is null)
+            {
+                throw new ArgumentException($"Unknown church season '{seasonOverride}'.");
+            }
+            validatedSeason = def.Id;
         }
 
         await _liveStateRepo.UpdateAsync(s => s with
         {
-            CopticDateOverride = validated,
-            UseVespersNextDay = useVespersNextDay
+            CopticDateOverride = validatedDate,
+            UseVespersNextDay = useVespersNextDay,
+            SeasonOverride = validatedSeason
         }, ct);
 
         return await BroadcastCurrentSnapshotAsync(ct);
@@ -245,12 +262,16 @@ public sealed class LiveBroadcastService
             if (jumpToStart)
             {
                 var currentState = await _liveStateRepo.GetAsync(ct);
+                var day = ResolveActiveDay(currentState);
                 var ordered = await _playlistRepo.GetOrderedChunkRefsAsync(pl.Playlist.Id, ct);
+                var allowedSections = ComputeInSeasonPlaylistSections(ordered, day);
                 nextChunkId = ordered
                     .FirstOrDefault(c =>
+                        allowedSections.Contains(c.SectionId) &&
+                        _ruleEvaluator.Evaluate(c.ChunkLiturgicalRuleJson, day).Matches &&
                         (currentState.ShowSilentPrayers || !c.IsInaudible) &&
                         (currentState.ShowInstructions || !c.IsInstructionOnly))
-                    .Id ?? ordered.FirstOrDefault().Id;
+                    ?.Id ?? ordered.FirstOrDefault()?.Id;
             }
         }
 
@@ -274,12 +295,17 @@ public sealed class LiveBroadcastService
     public async Task<IReadOnlyList<QuickPinItem>> GetQuickPinsAsync(CancellationToken ct = default)
     {
         var state = await _liveStateRepo.GetAsync(ct);
+        var day = ResolveActiveDay(state);
         var pinned = await _libraryRepo.GetPinnedSectionsAsync(ct);
         var items = new List<QuickPinItem>(pinned.Count);
         foreach (var sec in pinned)
         {
             var chunks = await _libraryRepo.GetChunksBySectionAsync(sec.Id, ct);
             var first = chunks.FirstOrDefault(c =>
+                            _ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day).Matches &&
+                            (state.ShowSilentPrayers || !c.IsInaudible) &&
+                            (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                        ?? chunks.FirstOrDefault(c =>
                             (state.ShowSilentPrayers || !c.IsInaudible) &&
                             (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
                         ?? chunks.FirstOrDefault();
@@ -294,21 +320,84 @@ public sealed class LiveBroadcastService
         return items;
     }
 
+    public LiturgicalDayInfo ResolveActiveDay(LiveStateRecord state)
+    {
+        LiturgicalDayInfo day;
+        if (!string.IsNullOrWhiteSpace(state.CopticDateOverride) &&
+            CopticDate.TryParseIso(state.CopticDateOverride, out var parsedCoptic))
+        {
+            day = _calendar.GetLiturgicalDayForCopticDate(parsedCoptic);
+        }
+        else
+        {
+            day = _calendar.GetLiturgicalDay(DateOnly.FromDateTime(DateTime.Now), state.UseVespersNextDay);
+        }
+
+        return _calendar.ApplySeasonOverride(day, state.SeasonOverride);
+    }
+
     private async Task HandleControlTransferredAsync(ControlTransferEvent ev)
     {
         await _hubContext.Clients.Group(ReaderHub.AdminsGroup).SendAsync(ControlTransferredEvent, ev);
         await BroadcastCurrentSnapshotAsync();
     }
 
-    private LiturgicalDayInfo ResolveActiveDay(LiveStateRecord state)
+    private HashSet<string> ComputeInSeasonPlaylistSections(
+        IReadOnlyList<PlaylistChunkRef> playlistChunks,
+        LiturgicalDayInfo day)
     {
-        if (!string.IsNullOrWhiteSpace(state.CopticDateOverride) &&
-            CopticDate.TryParseIso(state.CopticDateOverride, out var parsedCoptic))
+        var distinctSections = playlistChunks
+            .GroupBy(c => c.SectionId, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var first = g.First();
+                var eval = _ruleEvaluator.Evaluate(first.SectionLiturgicalRuleJson, day);
+                return (
+                    SectionId: first.SectionId,
+                    SlotKey: first.SectionSlotKey,
+                    RuleJson: first.SectionLiturgicalRuleJson,
+                    Eval: eval);
+            })
+            .ToList();
+
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+
+        // 1. Non-slot sections: include iff rule matches active liturgical day/season
+        foreach (var s in distinctSections.Where(x => string.IsNullOrWhiteSpace(x.SlotKey)))
         {
-            return _calendar.GetLiturgicalDayForCopticDate(parsedCoptic);
+            if (s.Eval.Matches)
+            {
+                allowed.Add(s.SectionId);
+            }
         }
 
-        return _calendar.GetLiturgicalDay(DateOnly.FromDateTime(DateTime.Now), state.UseVespersNextDay);
+        // 2. Slot-keyed sections: pick highest-priority matching variant(s), falling back only to rule-less default
+        foreach (var slotGroup in distinctSections
+                     .Where(x => !string.IsNullOrWhiteSpace(x.SlotKey))
+                     .GroupBy(x => x.SlotKey!, StringComparer.Ordinal))
+        {
+            var matching = slotGroup.Where(x => x.Eval.Matches).ToList();
+            if (matching.Count > 0)
+            {
+                var maxPriority = matching.Max(x => x.Eval.Priority);
+                foreach (var winner in matching.Where(x => x.Eval.Priority == maxPriority))
+                {
+                    allowed.Add(winner.SectionId);
+                }
+            }
+            else
+            {
+                var fallback = slotGroup
+                    .Where(x => string.IsNullOrWhiteSpace(x.RuleJson))
+                    .FirstOrDefault();
+                if (!string.IsNullOrEmpty(fallback.SectionId))
+                {
+                    allowed.Add(fallback.SectionId);
+                }
+            }
+        }
+
+        return allowed;
     }
 
     private async Task<(string? PrevId, string? NextId)> ComputeAdjacentChunksAsync(
@@ -325,12 +414,18 @@ public sealed class LiveBroadcastService
         if (!string.IsNullOrWhiteSpace(activePlaylistId))
         {
             var playlistChunks = await _playlistRepo.GetOrderedChunkRefsAsync(activePlaylistId, ct);
-            foreach (var (id, isInaudible, isInstructionOnly) in playlistChunks)
+            var allowedSections = ComputeInSeasonPlaylistSections(playlistChunks, day);
+            foreach (var ch in playlistChunks)
             {
-                var allowed = (showSilentPrayers || !isInaudible) && (showInstructions || !isInstructionOnly);
-                if (allowed || id == activeChunkId)
+                var sectionInSeason = allowedSections.Contains(ch.SectionId);
+                var chunkInSeason = _ruleEvaluator.Evaluate(ch.ChunkLiturgicalRuleJson, day).Matches;
+                var allowed = sectionInSeason &&
+                              chunkInSeason &&
+                              (showSilentPrayers || !ch.IsInaudible) &&
+                              (showInstructions || !ch.IsInstructionOnly);
+                if (allowed || ch.Id == activeChunkId)
                 {
-                    sequence.Add(id);
+                    sequence.Add(ch.Id);
                 }
             }
         }
@@ -339,14 +434,23 @@ public sealed class LiveBroadcastService
             var toc = await _tocService.GetEvaluatedTocAsync(bookId, day, null, ct);
             if (toc is not null)
             {
+                bool SubtreeContainsActive(TocSectionNode node) =>
+                    node.Chunks.Any(c => c.Id == activeChunkId) ||
+                    node.Children.Any(SubtreeContainsActive);
+
                 void Collect(IReadOnlyList<TocSectionNode> nodes)
                 {
                     foreach (var node in nodes)
                     {
-                        var containsActive = node.Chunks.Any(c => c.Id == activeChunkId);
-                        var includeSection = node.IsSelectedForSlot || containsActive;
+                        var subtreeHasActive = SubtreeContainsActive(node);
+                        if (!node.IsSelectedForSlot && !subtreeHasActive)
+                        {
+                            // Out-of-season parent section excludes its entire subtree
+                            continue;
+                        }
 
-                        if (includeSection)
+                        var containsActive = node.Chunks.Any(c => c.Id == activeChunkId);
+                        if (node.IsSelectedForSlot || containsActive)
                         {
                             foreach (var ch in node.Chunks)
                             {

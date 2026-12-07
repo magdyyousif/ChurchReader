@@ -12,7 +12,8 @@ public sealed record TocChunkSummary(
     bool IsInaudible,
     bool IsSeasonal,
     bool MatchesActiveDate,
-    bool IsInstructionOnly = false);
+    bool IsInstructionOnly = false,
+    string? LiturgicalRuleJson = null);
 
 public sealed record TocSectionNode(
     string Id,
@@ -28,7 +29,8 @@ public sealed record TocSectionNode(
     bool IsSelectedForSlot,
     int RulePriority,
     IReadOnlyList<TocChunkSummary> Chunks,
-    IReadOnlyList<TocSectionNode> Children);
+    IReadOnlyList<TocSectionNode> Children,
+    string? LiturgicalRuleJson = null);
 
 public sealed record EvaluatedBookToc(
     BookRecord Book,
@@ -126,9 +128,17 @@ public sealed class TocService(
                 }
                 else
                 {
-                    // Fallback to lowest-priority/default variant in the slot so the service never has a blank slot
-                    var fallback = slotGroup.OrderBy(x => x.Eval.Priority).ThenBy(x => x.Section.CanonicalOrder).First();
-                    selectedIdsBySlot.Add(fallback.Section.Id);
+                    // Fall back ONLY if the slot contains an explicit default (rule-less) variant.
+                    // Optional seasonal-only slots (e.g. seasonal doxologies) stay unselected on non-matching days.
+                    var defaultFallback = slotGroup
+                        .Where(x => string.IsNullOrWhiteSpace(x.Section.LiturgicalRuleJson))
+                        .OrderBy(x => x.Eval.Priority)
+                        .ThenBy(x => x.Section.CanonicalOrder)
+                        .FirstOrDefault();
+                    if (defaultFallback.Section is not null)
+                    {
+                        selectedIdsBySlot.Add(defaultFallback.Section.Id);
+                    }
                 }
             }
 
@@ -148,7 +158,8 @@ public sealed class TocService(
                         IsInaudible: c.IsInaudible,
                         IsSeasonal: c.IsSeasonal,
                         MatchesActiveDate: ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day, serviceType).Matches,
-                        IsInstructionOnly: IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                        IsInstructionOnly: IsInstructionOnlyBlocksJson(c.BlocksJson),
+                        LiturgicalRuleJson: c.LiturgicalRuleJson))
                     .ToList();
 
                 nodes.Add(new TocSectionNode(
@@ -165,7 +176,8 @@ public sealed class TocService(
                     IsSelectedForSlot: isSelected,
                     RulePriority: eval.Priority,
                     Chunks: secChunks,
-                    Children: BuildLevel(sec.Id)));
+                    Children: BuildLevel(sec.Id),
+                    LiturgicalRuleJson: sec.LiturgicalRuleJson));
             }
 
             return nodes;

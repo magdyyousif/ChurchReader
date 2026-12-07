@@ -101,4 +101,5 @@ public sealed record LiveStateRecord(
     int Revision,
     string UpdatedAt,
     bool ShowSilentPrayers = false,
-    bool ShowInstructions = false);
+    bool ShowInstructions = false,
+    string? SeasonOverride = null);

@@ -115,7 +115,11 @@ public sealed class CopticCalendarService
         else if (paschaOffset is >= 1 and <= 49)
         {
             seasons.Add("Holy50Days");
-            if (paschaOffset == 7) specialDay = "Thomas Sunday";
+            if (paschaOffset == 7)
+            {
+                seasons.Add("ThomasSunday");
+                specialDay = "Thomas Sunday";
+            }
             if (paschaOffset == 39)
             {
                 seasons.Add("Ascension");
@@ -128,8 +132,9 @@ public sealed class CopticCalendarService
             }
         }
 
-        // Apostles' Fast: Monday after Pentecost (+50) through 4 Abib (Feast of Apostles is 5 Abib)
-        var apostlesFeastGregorian = ToGregorian(new CopticDate(coptic.Year, 11, 5));
+        // Apostles' Fast: Monday after Pentecost (+50) through 4 Abib of Pascha's Coptic year (Feast of Apostles is 5 Abib)
+        var paschaCopticYear = FromGregorian(pascha).Year;
+        var apostlesFeastGregorian = ToGregorian(new CopticDate(paschaCopticYear, 11, 5));
         if (paschaOffset >= 50 && effective < apostlesFeastGregorian)
         {
             seasons.Add("ApostlesFast");
@@ -157,23 +162,67 @@ public sealed class CopticCalendarService
         {
             seasons.Add("NativityFast");
             if (coptic.Month == 4) seasons.Add("Kiahk");
+            if (coptic.Month == 4 && coptic.Day == 28)
+            {
+                seasons.Add("NativityParamoun");
+                specialDay ??= "Paramoun of the Nativity";
+            }
         }
 
         if (IsInCopticRange(coptic.Month, coptic.Day, 4, 28, 5, 6))
         {
             seasons.Add("NativityFeast");
             if (coptic.Month == 4 && coptic.Day == 29) specialDay ??= "Feast of the Nativity";
+            if (coptic.Month == 5 && coptic.Day == 6)
+            {
+                seasons.Add("Circumcision");
+                specialDay ??= "Feast of the Circumcision";
+            }
         }
 
         if (coptic.Month == 5 && coptic.Day is >= 10 and <= 12)
         {
             seasons.Add("Theophany");
+            if (coptic.Day == 10)
+            {
+                seasons.Add("TheophanyParamoun");
+                specialDay ??= "Paramoun of the Theophany";
+            }
             if (coptic.Day == 11) specialDay ??= "Feast of the Theophany (Epiphany)";
+        }
+
+        if (coptic.Month == 5 && coptic.Day == 13)
+        {
+            seasons.Add("WeddingOfCana");
+            specialDay ??= "Wedding at Cana of Galilee";
+        }
+
+        if (coptic.Month == 6 && coptic.Day == 8)
+        {
+            seasons.Add("EntryIntoTemple");
+            specialDay ??= "Entry of the Lord into the Temple";
+        }
+
+        if (coptic.Month == 7 && coptic.Day == 29)
+        {
+            seasons.Add("Annunciation");
+            specialDay ??= "Feast of the Annunciation";
+        }
+
+        if (coptic.Month == 9 && coptic.Day == 24)
+        {
+            seasons.Add("EntryIntoEgypt");
+            specialDay ??= "Entry of the Lord into Egypt";
         }
 
         if (coptic.Month == 12 && coptic.Day is >= 1 and <= 15)
         {
             seasons.Add("StMaryFast");
+            if (coptic.Day == 13)
+            {
+                seasons.Add("Transfiguration");
+                specialDay ??= "Feast of the Transfiguration";
+            }
         }
         else if (coptic.Month == 12 && coptic.Day == 16)
         {
@@ -211,6 +260,28 @@ public sealed class CopticCalendarService
         return GetLiturgicalDay(gregorian, useVespersNextDay: false);
     }
 
+    public LiturgicalDayInfo ApplySeasonOverride(LiturgicalDayInfo day, string? seasonOverride)
+    {
+        if (string.IsNullOrWhiteSpace(seasonOverride))
+        {
+            return day;
+        }
+
+        var def = CopticSeasonCatalog.FindById(seasonOverride);
+        if (def is null)
+        {
+            return day;
+        }
+
+        var expanded = CopticSeasonCatalog.ExpandOverrideSeasons(def.Id);
+        return day with
+        {
+            PrimarySeason = def.Id,
+            ActiveSeasons = expanded,
+            SpecialDayName = def.Id == "Annual" ? null : def.NameEn
+        };
+    }
+
     public static string GetAgriculturalPeriod(int month, int day)
     {
         // 10 Babah (02-10) – 10 Touba (05-10): Seeds and Herbs
@@ -245,7 +316,9 @@ public sealed class CopticCalendarService
         string[] precedence =
         [
             "Resurrection", "HolyPascha", "PalmSunday", "LazarusSaturday",
-            "Pentecost", "Ascension", "NativityFeast", "Theophany",
+            "Pentecost", "Ascension", "ThomasSunday", "Annunciation",
+            "NativityFeast", "Theophany", "NativityParamoun", "TheophanyParamoun",
+            "Circumcision", "WeddingOfCana", "EntryIntoTemple", "EntryIntoEgypt", "Transfiguration",
             "FeastOfTheCross", "Holy50Days", "GreatLent", "NinevehFast",
             "StMaryAssumption", "ApostlesFeast", "Nairouz",
             "Kiahk", "NativityFast", "StMaryFast", "ApostlesFast", "Annual"

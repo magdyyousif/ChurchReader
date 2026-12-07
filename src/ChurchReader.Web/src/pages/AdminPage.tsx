@@ -183,8 +183,12 @@ export function AdminPage({
     void runAction(() => adminApi.setShowInstructions(nextShow));
   };
 
-  const handleUpdateCalendar = (copticDateOverride: string | null, useVespersNextDay: boolean) => {
-    void runAction(() => adminApi.setCalendarOverride(copticDateOverride, useVespersNextDay));
+  const handleUpdateCalendar = (
+    copticDateOverride: string | null,
+    useVespersNextDay: boolean,
+    seasonOverride?: string | null
+  ) => {
+    void runAction(() => adminApi.setCalendarOverride(copticDateOverride, useVespersNextDay, seasonOverride));
   };
 
   const handleOverrideVariable = (key: string, optionId: string | null) => {
@@ -225,9 +229,11 @@ export function AdminPage({
       <CopticCalendarBar
         liturgicalDay={state?.liturgicalDay}
         copticDateOverride={state?.copticDateOverride}
+        seasonOverride={state?.seasonOverride}
         useVespersNextDay={Boolean(state?.useVespersNextDay)}
         canControl={canControl}
         busy={busy}
+        disableNetwork={disableNetwork}
         onUpdateCalendar={handleUpdateCalendar}
       />
 
@@ -278,6 +284,7 @@ export function AdminPage({
             onTabChange={setNavTab}
             activeChunkId={state?.chunk?.id}
             copticDateOverride={state?.copticDateOverride}
+            seasonOverride={state?.seasonOverride}
             useVespersNextDay={Boolean(state?.useVespersNextDay)}
             showInstructions={Boolean(state?.showInstructions)}
             canControl={canControl}
