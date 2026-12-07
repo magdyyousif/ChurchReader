@@ -9,6 +9,7 @@ interface AdminStatusBannerProps {
   busy: boolean;
   onTakeOver: () => void;
   onLogout: () => void;
+  onEnterFocusMode?: () => void;
 }
 
 export function AdminStatusBanner({
@@ -17,7 +18,8 @@ export function AdminStatusBanner({
   connectionStatus,
   busy,
   onTakeOver,
-  onLogout
+  onLogout,
+  onEnterFocusMode
 }: AdminStatusBannerProps) {
   const isActive = auth.isActiveController;
 
@@ -43,6 +45,16 @@ export function AdminStatusBanner({
         <span className="cr-tablet-count" data-testid="tablet-count">
           {readerCount} {readerCount === 1 ? 'tablet' : 'tablets'}
         </span>
+        {onEnterFocusMode && (
+          <button
+            type="button"
+            className="cr-btn cr-btn-sm cr-btn-primary"
+            onClick={onEnterFocusMode}
+            data-testid="open-focus-mode-btn"
+          >
+            ⚡ Focus Mode
+          </button>
+        )}
         <Link to="/admin/playlists" className="cr-btn cr-btn-sm" data-testid="nav-playlists-link">
           Playlists
         </Link>

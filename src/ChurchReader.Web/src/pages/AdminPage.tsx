@@ -7,6 +7,7 @@ import {
   type EvaluatedBookToc,
   type QuickPinItem
 } from '../api/adminApi';
+import { AdminFocusView } from '../components/AdminFocusView';
 import { AdminLoginScreen } from '../components/AdminLoginScreen';
 import { AdminStatusBanner } from '../components/AdminStatusBanner';
 import { CopticCalendarBar } from '../components/CopticCalendarBar';
@@ -22,6 +23,7 @@ interface AdminPageProps {
   initialBooks?: BookSummary[];
   initialToc?: EvaluatedBookToc | null;
   initialReadings?: DailyReadingItem[];
+  initialViewMode?: 'focus' | 'full';
   disableNetwork?: boolean;
 }
 
@@ -32,6 +34,7 @@ export function AdminPage({
   initialBooks,
   initialToc,
   initialReadings,
+  initialViewMode = 'focus',
   disableNetwork = false
 }: AdminPageProps) {
   const [auth, setAuth] = useState<AuthStatusResponse | null>(initialAuth);
@@ -42,6 +45,7 @@ export function AdminPage({
   const [jumpHistory, setJumpHistory] = useState<string[]>([]);
   const [navTab, setNavTab] = useState<'toc' | 'search'>('toc');
   const [mobilePane, setMobilePane] = useState<'deck' | 'nav'>('deck');
+  const [viewMode, setViewMode] = useState<'focus' | 'full'>(initialViewMode);
 
   const refreshAuth = useCallback(async () => {
     if (disableNetwork) return;
@@ -215,8 +219,27 @@ export function AdminPage({
 
   const canControl = auth.isActiveController;
 
+  if (viewMode === 'focus') {
+    return (
+      <AdminFocusView
+        auth={auth}
+        state={state}
+        readerCount={readerCount}
+        connectionStatus={status}
+        canControl={canControl}
+        busy={busy}
+        notice={notice}
+        onDismissNotice={() => setNotice(null)}
+        onPrev={() => void runAction(() => adminApi.prev())}
+        onNext={() => void runAction(() => adminApi.next())}
+        onTakeOver={handleTakeOver}
+        onOpenFullView={() => setViewMode('full')}
+      />
+    );
+  }
+
   return (
-    <div className="cr-admin-root" data-testid="admin-workspace">
+    <div className="cr-admin-root" data-testid="admin-workspace" data-view="full">
       <AdminStatusBanner
         auth={auth}
         readerCount={readerCount}
@@ -224,6 +247,7 @@ export function AdminPage({
         busy={busy}
         onTakeOver={handleTakeOver}
         onLogout={handleLogout}
+        onEnterFocusMode={() => setViewMode('focus')}
       />
 
       <CopticCalendarBar

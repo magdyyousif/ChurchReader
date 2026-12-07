@@ -1,0 +1,203 @@
+import { useEffect } from 'react';
+import type { AuthStatusResponse } from '../api/adminApi';
+import type { ConnectionStatus } from '../hooks/useLiveReader';
+import type { LiveStatePayload } from '../types/live';
+import { StanzaView } from './StanzaView';
+
+interface AdminFocusViewProps {
+  auth: AuthStatusResponse;
+  state: LiveStatePayload | null;
+  readerCount: number;
+  connectionStatus: ConnectionStatus;
+  canControl: boolean;
+  busy: boolean;
+  notice: string | null;
+  onDismissNotice: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onTakeOver: () => void;
+  onOpenFullView: () => void;
+}
+
+export function AdminFocusView({
+  auth,
+  state,
+  readerCount,
+  connectionStatus,
+  canControl,
+  busy,
+  notice,
+  onDismissNotice,
+  onPrev,
+  onNext,
+  onTakeOver,
+  onOpenFullView
+}: AdminFocusViewProps) {
+  const isActive = auth.isActiveController;
+  const isStandby = state?.mode === 'Standby';
+  const showInstructions = Boolean(state?.showInstructions);
+  const chunk = state?.chunk ?? null;
+  const breadcrumb = state
+    ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
+    : '';
+  const seasonLabel = state?.liturgicalDay
+    ? `${state.liturgicalDay.copticDate.day} ${state.liturgicalDay.copticDate.monthNameEn} · ${state.liturgicalDay.specialDayName || state.liturgicalDay.primarySeason}`
+    : null;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!canControl || busy) return;
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) {
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        if (state?.nextChunkId) {
+          e.preventDefault();
+          onNext();
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (state?.prevChunkId) {
+          e.preventDefault();
+          onPrev();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canControl, busy, state?.nextChunkId, state?.prevChunkId, onNext, onPrev]);
+
+  return (
+    <div className="cr-focus-root" data-testid="admin-workspace" data-view="focus">
+      <header className="cr-focus-header" data-testid="admin-focus-header">
+        <div className="cr-focus-header-left">
+          <span className="cr-status-pill" data-testid="controller-mode-pill">
+            {isActive ? '● Active Controller' : '○ Observe Mode'}
+          </span>
+          <span className="cr-focus-who" data-testid="active-controller-name">
+            {isActive
+              ? `You (${auth.controllerName})`
+              : auth.activeControllerName
+                ? `Controlled by: ${auth.activeControllerName}`
+                : 'No active controller'}
+          </span>
+          <span className="cr-tablet-count" data-testid="tablet-count">
+            {readerCount} {readerCount === 1 ? 'tablet' : 'tablets'}
+          </span>
+          {seasonLabel && (
+            <span className="cr-cal-pill cr-cal-season" data-testid="focus-season-pill">
+              {seasonLabel}
+            </span>
+          )}
+          {connectionStatus !== 'connected' && (
+            <span className="cr-conn-warn" title="SignalR connection status">
+              {connectionStatus}
+            </span>
+          )}
+        </div>
+
+        <div className="cr-focus-header-right">
+          {!isActive && (
+            <button
+              type="button"
+              className="cr-btn cr-btn-warning"
+              onClick={onTakeOver}
+              disabled={busy}
+              data-testid="take-over-btn"
+            >
+              Take Over Control
+            </button>
+          )}
+          <button
+            type="button"
+            className="cr-btn cr-btn-sm"
+            onClick={onOpenFullView}
+            data-testid="open-full-view-btn"
+          >
+            ☰ Full View
+          </button>
+        </div>
+      </header>
+
+      {notice && (
+        <div className="cr-admin-notice" role="status" data-testid="admin-notice">
+          <span>{notice}</span>
+          <button type="button" className="cr-btn-link" onClick={onDismissNotice}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {!canControl && (
+        <div className="cr-observe-callout cr-focus-observe" data-testid="observe-mode-callout">
+          Observe Mode — <strong>{auth.activeControllerName || 'another admin'}</strong> is leading. Tap{' '}
+          <strong>Take Over Control</strong> above to use Back / Next.
+        </div>
+      )}
+
+      <main className="cr-focus-stage" aria-label="Currently live prayer">
+        <div className="cr-focus-meta">
+          <div className="cr-focus-meta-left">
+            <span className="cr-eyebrow">
+              {isStandby ? 'Tablets in Standby' : 'Live On Tablets'}
+              {state?.activePlaylistName ? ` · 🎵 ${state.activePlaylistName}` : ''}
+            </span>
+            {breadcrumb && <div className="cr-deck-breadcrumb">{breadcrumb}</div>}
+          </div>
+          {chunk?.label && <span className="cr-chunk-label-pill">{chunk.label}</span>}
+        </div>
+
+        <div className="cr-focus-preview-scroll">
+          {chunk ? (
+            !showInstructions &&
+            chunk.blocks.length > 0 &&
+            chunk.blocks.every((b) => b.type === 'rubric' || b.type === 'cross_ref') ? (
+              <p className="cr-muted" data-testid="hidden-instruction-notice">
+                Instructions are hidden on tablets. Press <strong>Next →</strong> to continue.
+              </p>
+            ) : (
+              <StanzaView chunk={chunk} compact hideInstructions={!showInstructions} />
+            )
+          ) : (
+            <p className="cr-muted">
+              No prayer selected yet. Tap <strong>Full View</strong> to choose a book, playlist, or section.
+            </p>
+          )}
+        </div>
+
+        <div className="cr-focus-upnext" data-testid="focus-upnext">
+          <span className="cr-eyebrow">Up Next:</span>{' '}
+          {state?.nextChunkPreview ? (
+            <span>
+              <strong>{state.nextChunkPreview.sectionTitleEn}</strong>
+              {state.nextChunkPreview.firstLineEn ? ` — ${state.nextChunkPreview.firstLineEn}` : ''}
+            </span>
+          ) : (
+            <span className="cr-muted">End of current flow</span>
+          )}
+        </div>
+      </main>
+
+      <footer className="cr-focus-controls" aria-label="Slide navigation controls">
+        <button
+          type="button"
+          className="cr-btn cr-focus-nav-btn"
+          disabled={!canControl || !state?.prevChunkId || busy}
+          onClick={onPrev}
+          data-testid="nav-prev-btn"
+        >
+          ← Back
+        </button>
+        <button
+          type="button"
+          className="cr-btn cr-focus-nav-btn cr-btn-primary"
+          disabled={!canControl || !state?.nextChunkId || busy}
+          onClick={onNext}
+          data-testid="nav-next-btn"
+        >
+          Next →
+        </button>
+      </footer>
+    </div>
+  );
+}
