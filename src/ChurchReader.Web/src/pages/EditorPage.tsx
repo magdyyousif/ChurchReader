@@ -4,6 +4,7 @@ import {
   adminApi,
   type AuthStatusResponse,
   type BookSummary,
+  type CopticSeasonDefinition,
   type EditableChunkDto,
   type TocChunkSummary,
   type TocSectionNode
@@ -44,6 +45,31 @@ interface EditorPageProps {
 const SPEAKER_OPTIONS = ['P', 'D', 'C', 'R', 'D/C', 'None'];
 const BLOCK_TYPES = ['verse', 'refrain', 'rubric', 'heading', 'subheading', 'cross_ref'];
 const ALL_COLUMNS = ['en', 'cop', 'ar'];
+const SEASONAL_WORD_TOKENS = [
+  { key: 'ChristAction', label: '{{ChristAction}} (Seasonal phrase)' },
+  { key: 'SeasonalBlessing', label: '{{SeasonalBlessing}} (Waters/Seeds/Air)' },
+  { key: 'PopeName', label: '{{PopeName}} (Church Profile)' },
+  { key: 'BishopName', label: '{{BishopName}} (Church Profile)' }
+];
+
+const FALLBACK_SEASONS: CopticSeasonDefinition[] = [
+  { id: 'Annual', nameEn: 'Annual Season', nameAr: 'السنوي', category: 'Annual', typicalDates: 'Standard days', impliedSeasons: [] },
+  { id: 'Nairouz', nameEn: 'Feast of El-Nairouz', nameAr: 'عيد النيروز', category: 'Season', typicalDates: '1–16 Tout', impliedSeasons: [] },
+  { id: 'FeastOfTheCross', nameEn: 'Feast of the Glorious Cross', nameAr: 'عيد الصليب', category: 'MinorFeast', typicalDates: '17–19 Tout', impliedSeasons: [] },
+  { id: 'NativityFast', nameEn: 'Nativity Fast', nameAr: 'صوم الميلاد', category: 'Fast', typicalDates: '16 Hatour – 28 Kiahk', impliedSeasons: [] },
+  { id: 'Kiahk', nameEn: 'Month of Kiahk', nameAr: 'شهر كيهك', category: 'Season', typicalDates: '1–28 Kiahk', impliedSeasons: ['NativityFast'] },
+  { id: 'NativityFeast', nameEn: 'Feast of the Nativity', nameAr: 'عيد الميلاد', category: 'MajorFeast', typicalDates: '29 Kiahk – 6 Touba', impliedSeasons: [] },
+  { id: 'Theophany', nameEn: 'Feast of the Theophany', nameAr: 'عيد الغطاس', category: 'MajorFeast', typicalDates: '11–12 Touba', impliedSeasons: [] },
+  { id: 'GreatLent', nameEn: 'Great Lent', nameAr: 'الصوم الكبير', category: 'Fast', typicalDates: 'Pascha −56 to −9', impliedSeasons: [] },
+  { id: 'PalmSunday', nameEn: 'Palm Sunday', nameAr: 'أحد الشعانين', category: 'MajorFeast', typicalDates: 'Pascha −7', impliedSeasons: [] },
+  { id: 'HolyPascha', nameEn: 'Holy Pascha Week', nameAr: 'أسبوع الآلام', category: 'Fast', typicalDates: 'Pascha −6 to −1', impliedSeasons: [] },
+  { id: 'Resurrection', nameEn: 'Feast of the Resurrection', nameAr: 'عيد القيامة', category: 'MajorFeast', typicalDates: 'Pascha', impliedSeasons: ['Holy50Days'] },
+  { id: 'Holy50Days', nameEn: 'Holy Fifty Days', nameAr: 'الخماسين المقدسة', category: 'Season', typicalDates: 'Pascha to Pentecost', impliedSeasons: [] },
+  { id: 'Ascension', nameEn: 'Feast of the Ascension', nameAr: 'عيد الصعود', category: 'MajorFeast', typicalDates: 'Pascha +39', impliedSeasons: ['Holy50Days'] },
+  { id: 'Pentecost', nameEn: 'Feast of Pentecost', nameAr: 'عيد العنصرة', category: 'MajorFeast', typicalDates: 'Pascha +49', impliedSeasons: ['Holy50Days'] },
+  { id: 'ApostlesFast', nameEn: "Apostles' Fast", nameAr: 'صوم الرسل', category: 'Fast', typicalDates: 'After Pentecost – 4 Abib', impliedSeasons: [] },
+  { id: 'StMaryFast', nameEn: "St. Mary's Fast", nameAr: 'صوم العذراء', category: 'Fast', typicalDates: '1–15 Mesra', impliedSeasons: [] }
+];
 
 export function EditorPage({
   initialAuth = null,
@@ -60,10 +86,24 @@ export function EditorPage({
   const [chunkList, setChunkList] = useState<FlatChunkEntry[]>(initialChunkList ?? []);
 
   const [chunk, setChunk] = useState<EditableChunkDto | null>(initialChunk);
+  const [seasons, setSeasons] = useState<CopticSeasonDefinition[]>(FALLBACK_SEASONS);
+  const [quickSeasonId, setQuickSeasonId] = useState('');
+  const [quickCopticMmDd, setQuickCopticMmDd] = useState('');
+  const [quickAgriPeriod, setQuickAgriPeriod] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const { readerCount, status } = useLiveReader({ role: 'admin', disableNetwork });
+
+  useEffect(() => {
+    if (disableNetwork) return;
+    adminApi
+      .getSeasons()
+      .then((res) => {
+        if (res.seasons?.length) setSeasons(res.seasons);
+      })
+      .catch(() => {});
+  }, [disableNetwork]);
 
   useEffect(() => {
     if (disableNetwork || initialAuth !== null) return;
@@ -188,6 +228,59 @@ export function EditorPage({
     } finally {
       setBusy(false);
     }
+  };
+
+  const buildQuickRuleJson = (): string | null => {
+    const rule: Record<string, unknown> = {};
+    if (quickSeasonId) rule.seasons = [quickSeasonId];
+    if (quickCopticMmDd.trim()) rule.copticDate = quickCopticMmDd.trim();
+    if (quickAgriPeriod) rule.agriculturalPeriods = [quickAgriPeriod];
+    if (Object.keys(rule).length === 0) return null;
+    rule.priority = quickCopticMmDd.trim() ? 40 : 25;
+    return JSON.stringify(rule);
+  };
+
+  const handleApplyRuleToChunk = () => {
+    if (!chunk) return;
+    const ruleJson = buildQuickRuleJson();
+    setChunk({
+      ...chunk,
+      isSeasonal: Boolean(ruleJson),
+      liturgicalRuleJson: ruleJson
+    });
+    setStatusMsg(ruleJson ? 'Applied season/day rule to stanza (click Save to persist).' : 'Cleared season rule (All Seasons).');
+  };
+
+  const handleApplyRuleToSection = async () => {
+    if (!chunk) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const ruleJson = buildQuickRuleJson();
+      await adminApi.setSectionRule(chunk.sectionId, ruleJson);
+      setStatusMsg(
+        ruleJson
+          ? `Assigned season/day rule to parent section (${chunk.sectionId}).`
+          : `Cleared season/day rule on parent section (${chunk.sectionId}) — now All Seasons.`
+      );
+      if (selectedBookId) void loadTocForBook(selectedBookId);
+    } catch (err) {
+      setStatusMsg((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const insertSeasonalToken = (blockIndex: number, tokenKey: string) => {
+    if (!chunk) return;
+    const blk = chunk.blocks[blockIndex];
+    if (!blk) return;
+    const token = `{{${tokenKey}}}`;
+    updateBlock(blockIndex, {
+      en: blk.en ? `${blk.en} ${token}` : token,
+      cop: blk.cop ? `${blk.cop} ${token}` : blk.cop,
+      ar: blk.ar ? `${blk.ar} ${token}` : blk.ar
+    });
   };
 
   const handleMergeNext = async () => {
@@ -380,15 +473,88 @@ export function EditorPage({
                 </label>
               </div>
 
-              <label className="cr-field">
-                <span>Liturgical Rule JSON (optional)</span>
-                <input
-                  type="text"
-                  value={chunk.liturgicalRuleJson ?? ''}
-                  onChange={(e) => setChunk({ ...chunk, liturgicalRuleJson: e.target.value || null })}
-                  placeholder='{"matchMode":"any","rules":[{"seasons":["GreatLent"]}]}'
-                />
-              </label>
+              <div className="cr-season-builder" data-testid="season-rule-builder">
+                <div className="cr-eyebrow">Church Season / Coptic Day Association (Section or Stanza)</div>
+                <div className="cr-editor-meta-grid">
+                  <label className="cr-field">
+                    <span>Church Season</span>
+                    <select
+                      value={quickSeasonId}
+                      onChange={(e) => setQuickSeasonId(e.target.value)}
+                      data-testid="rule-season-select"
+                    >
+                      <option value="">Any / All Seasons</option>
+                      {seasons.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nameEn} ({s.typicalDates})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="cr-field">
+                    <span>Coptic Day (MM-DD)</span>
+                    <input
+                      type="text"
+                      value={quickCopticMmDd}
+                      onChange={(e) => setQuickCopticMmDd(e.target.value)}
+                      placeholder="e.g. 04-29 (29 Kiahk)"
+                      data-testid="rule-coptic-mmdd"
+                    />
+                  </label>
+
+                  <label className="cr-field">
+                    <span>Agricultural Period</span>
+                    <select
+                      value={quickAgriPeriod}
+                      onChange={(e) => setQuickAgriPeriod(e.target.value)}
+                      data-testid="rule-agri-select"
+                    >
+                      <option value="">None</option>
+                      <option value="WatersOfRivers">Waters of the Rivers (12 Baouna–9 Babah)</option>
+                      <option value="SeedsAndHerbs">Seeds &amp; Herbs (10 Babah–10 Touba)</option>
+                      <option value="AirOfHeaven">Air of Heaven (11 Touba–11 Baouna)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="cr-season-builder-actions">
+                  <button
+                    type="button"
+                    className="cr-btn cr-btn-sm"
+                    onClick={handleApplyRuleToChunk}
+                    data-testid="apply-rule-chunk-btn"
+                  >
+                    Apply to This Stanza
+                  </button>
+                  <button
+                    type="button"
+                    className="cr-btn cr-btn-sm"
+                    disabled={busy}
+                    onClick={() => void handleApplyRuleToSection()}
+                    data-testid="apply-rule-section-btn"
+                  >
+                    Apply to Entire Section ({chunk.sectionId})
+                  </button>
+                </div>
+
+                <label className="cr-field">
+                  <span>Liturgical Rule JSON (advanced / custom)</span>
+                  <input
+                    type="text"
+                    value={chunk.liturgicalRuleJson ?? ''}
+                    onChange={(e) =>
+                      setChunk({
+                        ...chunk,
+                        liturgicalRuleJson: e.target.value || null,
+                        isSeasonal: Boolean(e.target.value.trim()) || chunk.isSeasonal
+                      })
+                    }
+                    placeholder='{"seasons":["GreatLent"],"priority":25}'
+                    data-testid="editor-rule-json-input"
+                  />
+                </label>
+              </div>
 
               {/* Blocks Editor */}
               <div className="cr-editor-blocks">
@@ -427,6 +593,23 @@ export function EditorPage({
                       </select>
 
                       <div className="cr-banner-right">
+                        <select
+                          aria-label={`Insert seasonal word token into block ${idx + 1}`}
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              insertSeasonalToken(idx, e.target.value);
+                              e.target.value = '';
+                            }
+                          }}
+                        >
+                          <option value="">+ Seasonal Word…</option>
+                          {SEASONAL_WORD_TOKENS.map((t) => (
+                            <option key={t.key} value={t.key}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
                         {idx > 0 && (
                           <button
                             type="button"

@@ -111,6 +111,7 @@ export interface LiveStatePayload {
   updatedAt: string;
   showSilentPrayers?: boolean;
   showInstructions?: boolean;
+  seasonOverride?: string | null;
 }
 
 export interface ControlTransferEvent {

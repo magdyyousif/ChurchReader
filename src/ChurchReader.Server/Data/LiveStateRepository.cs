@@ -42,7 +42,8 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
                 Revision = $revision,
                 UpdatedAt = $updatedAt,
                 ShowSilentPrayers = $showSilentPrayers,
-                ShowInstructions = $showInstructions
+                ShowInstructions = $showInstructions,
+                SeasonOverride = $seasonOverride
             WHERE SingletonId = 1;
             """;
         cmd.Parameters.AddWithValue("$activeChunkId", (object?)next.ActiveChunkId ?? DBNull.Value);
@@ -58,6 +59,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.Parameters.AddWithValue("$updatedAt", next.UpdatedAt);
         cmd.Parameters.AddWithValue("$showSilentPrayers", next.ShowSilentPrayers ? 1 : 0);
         cmd.Parameters.AddWithValue("$showInstructions", next.ShowInstructions ? 1 : 0);
+        cmd.Parameters.AddWithValue("$seasonOverride", (object?)next.SeasonOverride ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
 
         await tx.CommitAsync(ct);
@@ -74,7 +76,8 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.CommandText = """
             SELECT ActiveChunkId, ActivePlaylistId, Mode, Theme, CopticDateOverride,
                    UseVespersNextDay, VariableOverridesJson, ActiveControllerId,
-                   ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers, ShowInstructions
+                   ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers, ShowInstructions,
+                   SeasonOverride
             FROM LiveState
             WHERE SingletonId = 1;
             """;
@@ -97,6 +100,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
             Revision: reader.GetInt32(9),
             UpdatedAt: reader.GetString(10),
             ShowSilentPrayers: reader.GetInt32(11) != 0,
-            ShowInstructions: reader.GetInt32(12) != 0);
+            ShowInstructions: reader.GetInt32(12) != 0,
+            SeasonOverride: reader.IsDBNull(13) ? null : reader.GetString(13));
     }
 }

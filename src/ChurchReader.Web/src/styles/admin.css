@@ -1270,3 +1270,52 @@
   background: rgba(255, 255, 255, 0.03);
   font-size: 0.88rem;
 }
+
+.cr-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cr-season-select {
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(212, 163, 89, 0.38);
+  background: #1a1612;
+  color: #f3ece1;
+  font-size: 0.84rem;
+  max-width: 17rem;
+}
+
+.cr-toc-section.is-out-of-season > .cr-toc-section-title,
+.cr-toc-chunk-btn.is-out-of-season {
+  opacity: 0.56;
+}
+
+.cr-mini-offseason {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.cr-season-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(212, 163, 89, 0.22);
+  background: rgba(212, 163, 89, 0.05);
+}
+
+.cr-season-builder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

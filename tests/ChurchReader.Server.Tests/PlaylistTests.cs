@@ -27,6 +27,10 @@ public sealed class PlaylistTests : IDisposable
         using var admin = app.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/auth/login", new { pin = "1234", deviceName = "Lead" })).StatusCode);
 
+        // Set liturgical calendar to 29 Kiahk (Feast of the Nativity) so kat-04-29 is in season
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/admin/live/calendar",
+            new SetCalendarOverrideRequest("1741-04-29", UseVespersNextDay: false))).StatusCode);
+
         // Create playlist spanning Euchologion -> Skipped Incense -> Katameros -> Psalm 150
         var createResp = await admin.PostAsJsonAsync("/api/admin/playlists", new UpsertPlaylistRequest(
             Id: null,

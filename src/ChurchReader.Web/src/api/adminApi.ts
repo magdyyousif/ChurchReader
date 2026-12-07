@@ -18,6 +18,28 @@ export interface BookSummary {
   canonicalOrder: number;
 }
 
+export interface CopticSeasonDefinition {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  category: string;
+  typicalDates: string;
+  sampleCopticDate?: string | null;
+  impliedSeasons: string[];
+}
+
+export interface AgriculturalPeriodDefinition {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  copticRange: string;
+}
+
+export interface SeasonCatalogResponse {
+  seasons: CopticSeasonDefinition[];
+  agriculturalPeriods: AgriculturalPeriodDefinition[];
+}
+
 export interface TocChunkSummary {
   id: string;
   canonicalOrder: number;
@@ -27,6 +49,7 @@ export interface TocChunkSummary {
   isSeasonal: boolean;
   matchesActiveDate: boolean;
   isInstructionOnly?: boolean;
+  liturgicalRuleJson?: string | null;
 }
 
 export interface TocSectionNode {
@@ -44,6 +67,7 @@ export interface TocSectionNode {
   rulePriority: number;
   chunks: TocChunkSummary[];
   children: TocSectionNode[];
+  liturgicalRuleJson?: string | null;
 }
 
 export interface EvaluatedBookToc {
@@ -235,11 +259,20 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ showInstructions })
     }),
-  setCalendarOverride: (copticDateOverride: string | null, useVespersNextDay: boolean) =>
+  setCalendarOverride: (
+    copticDateOverride: string | null,
+    useVespersNextDay: boolean,
+    seasonOverride?: string | null
+  ) =>
     fetchJson<LiveStatePayload>('/api/admin/live/calendar', {
       method: 'POST',
-      body: JSON.stringify({ copticDateOverride, useVespersNextDay })
+      body: JSON.stringify({
+        copticDateOverride,
+        useVespersNextDay,
+        seasonOverride: seasonOverride ?? null
+      })
     }),
+  getSeasons: () => fetchJson<SeasonCatalogResponse>('/api/calendar/seasons'),
   setVariableOverrides: (overrides: Record<string, string>) =>
     fetchJson<LiveStatePayload>('/api/admin/live/variables', {
       method: 'POST',
@@ -247,17 +280,22 @@ export const adminApi = {
     }),
 
   getBooks: () => fetchJson<BookSummary[]>('/api/books'),
-  getBookToc: (bookId: string, params?: { copticDate?: string | null; vespers?: boolean }) => {
+  getBookToc: (
+    bookId: string,
+    params?: { copticDate?: string | null; vespers?: boolean; seasonOverride?: string | null }
+  ) => {
     const qs = new URLSearchParams();
     if (params?.copticDate) qs.set('copticDate', params.copticDate);
     if (params?.vespers) qs.set('vespers', 'true');
+    if (params?.seasonOverride) qs.set('seasonOverride', params.seasonOverride);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return fetchJson<EvaluatedBookToc>(`/api/books/${encodeURIComponent(bookId)}/toc${suffix}`);
   },
-  getTodayReadings: (params?: { copticDate?: string | null; vespers?: boolean }) => {
+  getTodayReadings: (params?: { copticDate?: string | null; vespers?: boolean; seasonOverride?: string | null }) => {
     const qs = new URLSearchParams();
     if (params?.copticDate) qs.set('copticDate', params.copticDate);
     if (params?.vespers) qs.set('vespers', 'true');
+    if (params?.seasonOverride) qs.set('seasonOverride', params.seasonOverride);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return fetchJson<{ liturgicalDay: LiturgicalDayInfo; readings: DailyReadingItem[] }>(
       `/api/calendar/today-readings${suffix}`
@@ -339,6 +377,14 @@ export const adminApi = {
       {
         method: 'PUT',
         body: JSON.stringify({ isPinnedQuickJump })
+      }
+    ),
+  setSectionRule: (sectionId: string, liturgicalRuleJson: string | null) =>
+    fetchJson<{ sectionId: string; liturgicalRuleJson: string | null }>(
+      `/api/admin/sections/${encodeURIComponent(sectionId)}/rule`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ liturgicalRuleJson })
       }
     )
 };

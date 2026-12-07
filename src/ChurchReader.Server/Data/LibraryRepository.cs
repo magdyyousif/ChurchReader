@@ -351,7 +351,7 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         return new ChunkWithContext(book, path, chunk);
     }
 
-    private async Task<SectionRecord?> GetSectionByIdAsync(string sectionId, CancellationToken ct)
+    public async Task<SectionRecord?> GetSectionByIdAsync(string sectionId, CancellationToken ct = default)
     {
         await using var conn = connectionFactory.CreateConnection();
         await using var cmd = conn.CreateCommand();
@@ -364,6 +364,20 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         cmd.Parameters.AddWithValue("$id", sectionId);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? ReadSection(reader) : null;
+    }
+
+    public async Task<bool> SetSectionRuleAsync(string sectionId, string? liturgicalRuleJson, CancellationToken ct = default)
+    {
+        await using var conn = connectionFactory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Section
+            SET LiturgicalRuleJson = $rule
+            WHERE Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", sectionId);
+        cmd.Parameters.AddWithValue("$rule", string.IsNullOrWhiteSpace(liturgicalRuleJson) ? DBNull.Value : liturgicalRuleJson.Trim());
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     private async Task<Dictionary<string, int>> GetChunkCountsByBookAsync(string bookId, CancellationToken ct)

@@ -13,6 +13,7 @@ interface TocAndSearchPanelProps {
   onTabChange: (tab: 'toc' | 'search') => void;
   activeChunkId?: string | null;
   copticDateOverride?: string | null;
+  seasonOverride?: string | null;
   useVespersNextDay: boolean;
   showInstructions?: boolean;
   canControl: boolean;
@@ -80,6 +81,7 @@ export function TocAndSearchPanel({
   onTabChange,
   activeChunkId,
   copticDateOverride,
+  seasonOverride,
   useVespersNextDay,
   showInstructions = false,
   canControl,
@@ -116,32 +118,40 @@ export function TocAndSearchPanel({
       .catch(() => {});
   }, [disableNetwork, initialBooks]);
 
-  // Load evaluated TOC whenever selectedBookId or active Coptic date changes
+  // Load evaluated TOC whenever selectedBookId or active Coptic date/season changes
   useEffect(() => {
     if (disableNetwork || !selectedBookId) return;
-    if (initialToc && initialToc.book.id === selectedBookId && !copticDateOverride && !useVespersNextDay) {
+    if (
+      initialToc &&
+      initialToc.book.id === selectedBookId &&
+      !copticDateOverride &&
+      !seasonOverride &&
+      !useVespersNextDay
+    ) {
       return;
     }
     adminApi
       .getBookToc(selectedBookId, {
         copticDate: copticDateOverride ?? undefined,
-        vespers: useVespersNextDay
+        vespers: useVespersNextDay,
+        seasonOverride: seasonOverride ?? undefined
       })
       .then(setToc)
       .catch(() => {});
-  }, [disableNetwork, selectedBookId, copticDateOverride, useVespersNextDay, initialToc]);
+  }, [disableNetwork, selectedBookId, copticDateOverride, seasonOverride, useVespersNextDay, initialToc]);
 
-  // Load Today's Readings whenever active Coptic date changes
+  // Load Today's Readings whenever active Coptic date/season changes
   useEffect(() => {
     if (disableNetwork || initialReadings !== undefined) return;
     adminApi
       .getTodayReadings({
         copticDate: copticDateOverride ?? undefined,
-        vespers: useVespersNextDay
+        vespers: useVespersNextDay,
+        seasonOverride: seasonOverride ?? undefined
       })
       .then((res) => setReadings(res.readings))
       .catch(() => {});
-  }, [disableNetwork, copticDateOverride, useVespersNextDay, initialReadings]);
+  }, [disableNetwork, copticDateOverride, seasonOverride, useVespersNextDay, initialReadings]);
 
   // Debounced live multilingual search
   useEffect(() => {
@@ -206,10 +216,12 @@ export function TocAndSearchPanel({
           ? `${visibleChunks.length}`
           : null;
 
+    const isOutOfSeason = Boolean(node.liturgicalRuleJson) && !node.isSelectedForSlot;
+
     return (
       <div
         key={node.id}
-        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)} ${hasLiveChunk ? 'has-live-chunk' : ''}`}
+        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)} ${hasLiveChunk ? 'has-live-chunk' : ''} ${isOutOfSeason ? 'is-out-of-season' : ''}`}
         data-section-id={node.id}
       >
         <button
@@ -230,7 +242,12 @@ export function TocAndSearchPanel({
             )}
             <span>{node.titleEn}</span>
             {node.slotKey && node.isSelectedForSlot && (
-              <span className="cr-mini-tag cr-mini-seasonal">★ Today</span>
+              <span className="cr-mini-tag cr-mini-seasonal">★ In Season</span>
+            )}
+            {isOutOfSeason && (
+              <span className="cr-mini-tag cr-mini-offseason" title="Skipped by Next/Previous for current season">
+                Off-Season
+              </span>
             )}
             {countBadge && <span className="cr-toc-count">{countBadge}</span>}
           </span>
@@ -249,7 +266,7 @@ export function TocAndSearchPanel({
                 <button
                   key={ch.id}
                   type="button"
-                  className={`cr-toc-chunk-btn ${isActive ? 'is-active' : ''}`}
+                  className={`cr-toc-chunk-btn ${isActive ? 'is-active' : ''} ${!ch.matchesActiveDate ? 'is-out-of-season' : ''}`}
                   disabled={!canControl || busy}
                   onClick={() => onSelectChunk(ch.id)}
                   data-testid={`toc-chunk-${ch.id}`}
@@ -258,7 +275,14 @@ export function TocAndSearchPanel({
                   <span className="cr-toc-chunk-label">{ch.label || ch.id}</span>
                   {ch.isInstructionOnly && <span className="cr-mini-tag">Instructions</span>}
                   {ch.isInaudible && <span className="cr-mini-tag">Silent</span>}
-                  {ch.isSeasonal && <span className="cr-mini-tag cr-mini-seasonal">Seasonal</span>}
+                  {!ch.matchesActiveDate && (
+                    <span className="cr-mini-tag cr-mini-offseason" title="Skipped by Next/Previous for current season">
+                      Off-Season
+                    </span>
+                  )}
+                  {ch.isSeasonal && ch.matchesActiveDate && (
+                    <span className="cr-mini-tag cr-mini-seasonal">In Season</span>
+                  )}
                 </button>
               );
             })}
