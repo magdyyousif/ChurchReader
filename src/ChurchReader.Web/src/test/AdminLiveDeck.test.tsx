@@ -129,6 +129,7 @@ describe('AdminPage Live Operating Deck', () => {
           initialAuth={activeAuth}
           initialLiveState={makeLiveState('euch-basil-fathers-01', 1)}
           initialQuickPins={samplePins}
+          initialViewMode="full"
           disableNetwork
         />
       </MemoryRouter>
@@ -149,6 +150,7 @@ describe('AdminPage Live Operating Deck', () => {
           initialAuth={activeAuth}
           initialLiveState={makeLiveState('euch-psalm150-01', 2)}
           initialQuickPins={samplePins}
+          initialViewMode="full"
           disableNetwork
         />
       </MemoryRouter>
@@ -181,6 +183,7 @@ describe('AdminPage Live Operating Deck', () => {
           initialAuth={activeAuth}
           initialLiveState={makeLiveState('c-1', 1)}
           initialQuickPins={samplePins}
+          initialViewMode="full"
           disableNetwork
         />
       </MemoryRouter>

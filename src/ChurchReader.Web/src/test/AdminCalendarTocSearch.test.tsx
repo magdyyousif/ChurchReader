@@ -165,6 +165,7 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
           initialBooks={sampleBooks}
           initialToc={sampleToc}
           initialReadings={sampleReadings}
+          initialViewMode="full"
           disableNetwork
         />
       </MemoryRouter>
@@ -251,6 +252,7 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
           initialBooks={sampleBooks}
           initialToc={sampleToc}
           initialReadings={sampleReadings}
+          initialViewMode="full"
           disableNetwork
         />
       </MemoryRouter>
