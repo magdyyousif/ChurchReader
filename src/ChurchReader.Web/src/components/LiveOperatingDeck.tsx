@@ -164,6 +164,7 @@ export function LiveOperatingDeck({
           <div>
             <span className="cr-eyebrow">
               {isStandby ? 'Tablets in Standby (Next Resume Position)' : 'Live On Tablets'}
+              {state?.flowPosition && state?.flowTotal ? ` · Slide ${state.flowPosition} / ${state.flowTotal}` : ''}
             </span>
             {breadcrumb && <div className="cr-deck-breadcrumb">{breadcrumb}</div>}
           </div>

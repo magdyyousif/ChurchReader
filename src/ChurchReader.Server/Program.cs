@@ -364,6 +364,54 @@ app.MapPost("/api/admin/live/playlist", async (SetActivePlaylistRequest req, Liv
     }
 }).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
 
+app.MapPost("/api/admin/live/start-book", async (StartBookFlowRequest req, LiveBroadcastService live, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await live.StartBookFlowAsync(req.BookId, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapGet("/api/books/{bookId}/flow", async (
+    string bookId,
+    string? date,
+    string? copticDate,
+    bool? vespers,
+    string? seasonOverride,
+    string? dayOfWeekOverride,
+    CopticCalendarService cal,
+    LibraryRepository library,
+    LiveStateRepository liveStateRepo,
+    LiveBroadcastService live,
+    CancellationToken ct) =>
+{
+    var book = await library.GetBookByIdAsync(bookId, ct);
+    if (book is null) return Results.NotFound();
+
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
+    if (day is null) return Results.BadRequest(new { error = "Invalid copticDate format." });
+
+    var state = await liveStateRepo.GetAsync(ct);
+    var seq = await live.BuildBookFlowSequenceAsync(bookId, day, state.ShowSilentPrayers, state.ShowInstructions, null, ct);
+    return Results.Ok(new
+    {
+        bookId,
+        bookTitleEn = book.TitleEn,
+        liturgicalDay = day,
+        totalChunks = seq.Count,
+        firstChunkId = seq.FirstOrDefault(),
+        lastChunkId = seq.LastOrDefault()
+    });
+});
+
 app.MapGet("/api/admin/chunks/{chunkId}", async (string chunkId, ContentEditorService editor, CancellationToken ct) =>
 {
     var dto = await editor.GetEditableChunkAsync(chunkId, ct);

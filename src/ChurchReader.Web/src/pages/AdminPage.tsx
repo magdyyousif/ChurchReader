@@ -164,6 +164,12 @@ export function AdminPage({
       setMobilePane('deck');
     });
 
+  const handleStartBookFlow = (bookId: string) =>
+    void runAction(async () => {
+      await adminApi.startBookFlow(bookId);
+      setMobilePane('deck');
+    });
+
   const handleReturn = () => {
     if (jumpHistory.length === 0) return;
     const entry = jumpHistory[jumpHistory.length - 1];
@@ -339,6 +345,7 @@ export function AdminPage({
             canControl={canControl}
             busy={busy}
             onSelectChunk={handleJumpToChunk}
+            onStartBookFlow={handleStartBookFlow}
             initialBooks={initialBooks}
             initialToc={initialToc}
             initialReadings={initialReadings}
