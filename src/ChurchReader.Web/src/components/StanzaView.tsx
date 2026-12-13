@@ -35,6 +35,8 @@ export function StanzaView({ chunk, compact = false, hideInstructions = false }:
     ? chunk.blocks.filter((b) => b.type !== 'rubric' && b.type !== 'cross_ref')
     : chunk.blocks;
 
+  let lastSpeakerKey: string | null = null;
+
   return (
     <article
       className={`cr-stanza ${chunk.isInaudible ? 'cr-inaudible' : ''} ${compact ? 'cr-stanza-compact' : ''}`}
@@ -46,6 +48,15 @@ export function StanzaView({ chunk, compact = false, hideInstructions = false }:
         const isHeading = block.type === 'heading' || block.type === 'subheading';
         const isBlockInaudible = Boolean(block.isInaudible || chunk.isInaudible);
         const speakerCode = block.speaker && block.speaker !== 'None' ? block.speaker : null;
+
+        let showSpeakerRow = false;
+        if (isHeading) {
+          lastSpeakerKey = null;
+        } else if (!isRubric && speakerCode) {
+          const key = `${speakerCode}:${isBlockInaudible ? 'silent' : 'audible'}`;
+          showSpeakerRow = key !== lastSpeakerKey;
+          lastSpeakerKey = key;
+        }
 
         // Render single-language instructions/headings full-width so they don't squeeze into 1/3 column
         const activeColsForBlock = isRubric || isHeading
@@ -66,8 +77,8 @@ export function StanzaView({ chunk, compact = false, hideInstructions = false }:
               .join(' ')}
             data-block-type={block.type}
           >
-            {speakerCode && !isRubric && !isHeading && (
-              <div className="cr-speaker-row">
+            {showSpeakerRow && speakerCode && (
+              <div className="cr-speaker-row" data-testid="speaker-header-row">
                 <span className={`cr-speaker-badge cr-speaker-${speakerCode.replace('/', '-').toLowerCase()}`}>
                   {speakerCode}
                 </span>
