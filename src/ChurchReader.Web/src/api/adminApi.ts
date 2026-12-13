@@ -1,4 +1,4 @@
-import type { ChunkBlock, LiturgicalDayInfo, LiveStatePayload } from '../types/live';
+import type { ChunkBlock, LiturgicalDayInfo, LiveStatePayload, SectionBlockStreamResponse } from '../types/live';
 
 export interface AuthStatusResponse {
   authenticated: boolean;
@@ -242,6 +242,20 @@ export const adminApi = {
   prev: () => fetchJson<LiveStatePayload>('/api/admin/live/prev', { method: 'POST' }),
   nextSection: () => fetchJson<LiveStatePayload>('/api/admin/live/next-section', { method: 'POST' }),
   prevSection: () => fetchJson<LiveStatePayload>('/api/admin/live/prev-section', { method: 'POST' }),
+  getSectionStream: (sectionId: string) =>
+    fetchJson<SectionBlockStreamResponse>(`/api/sections/${encodeURIComponent(sectionId)}/stream`),
+  setLiveWindow: (req: {
+    sectionId: string;
+    startBlockIndex: number;
+    endBlockIndex: number;
+    pageIndex: number;
+    totalPages: number;
+    sourceChunkId?: string | null;
+  }) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/window', {
+      method: 'POST',
+      body: JSON.stringify(req)
+    }),
   setMode: (mode: 'Reading' | 'Standby') =>
     fetchJson<LiveStatePayload>('/api/admin/live/mode', {
       method: 'POST',

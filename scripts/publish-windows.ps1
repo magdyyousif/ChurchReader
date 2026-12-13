@@ -106,6 +106,8 @@ if 'SeasonOverride' in cols:
     sets.append('SeasonOverride = NULL')
 if 'DayOfWeekOverride' in cols:
     sets.append('DayOfWeekOverride = NULL')
+if 'ActiveWindowJson' in cols:
+    sets.append('ActiveWindowJson = NULL')
 dst.execute(f"UPDATE LiveState SET {', '.join(sets)} WHERE SingletonId = 1;")
 dst.execute('PRAGMA journal_mode=DELETE;')
 dst.commit()

@@ -1,4 +1,5 @@
 using ChurchReader.Server.Calendar;
+using ChurchReader.Server.Data.Models;
 
 namespace ChurchReader.Server.Hubs;
 
@@ -50,7 +51,43 @@ public sealed record LiveStatePayload(
     int? FlowTotal = null,
     string? PrevSectionFirstChunkId = null,
     string? NextSectionFirstChunkId = null,
-    string? NextSectionTitleEn = null);
+    string? NextSectionTitleEn = null,
+    ActiveWindowState? ActiveWindow = null);
+
+public sealed record ActiveWindowState(
+    string SectionId,
+    int StartBlockIndex,
+    int EndBlockIndex,
+    int PageIndex,
+    int TotalPages);
+
+public sealed record SetLiveWindowRequest(
+    string SectionId,
+    int StartBlockIndex,
+    int EndBlockIndex,
+    int PageIndex,
+    int TotalPages,
+    string? SourceChunkId = null);
+
+public sealed record SectionBlockStreamItem(
+    int Index,
+    string SourceChunkId,
+    ChunkBlock Block,
+    bool IsInaudible,
+    bool IsSeasonal);
+
+public sealed record SectionBlockStreamResponse(
+    string BookId,
+    string SectionId,
+    string SectionTitleEn,
+    string? SectionTitleAr,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<SectionBlockStreamItem> Blocks,
+    string? PrevSectionId,
+    string? NextSectionId,
+    string? PrevSectionFirstChunkId,
+    string? NextSectionFirstChunkId,
+    string? NextSectionTitleEn);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);

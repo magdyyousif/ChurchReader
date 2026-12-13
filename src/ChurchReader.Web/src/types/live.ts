@@ -95,6 +95,36 @@ export interface CrossRefLinkInfo {
   sectionTitleAr?: string | null;
 }
 
+export interface ActiveWindowState {
+  sectionId: string;
+  startBlockIndex: number;
+  endBlockIndex: number;
+  pageIndex: number;
+  totalPages: number;
+}
+
+export interface SectionBlockStreamItem {
+  index: number;
+  sourceChunkId: string;
+  block: ChunkBlock;
+  isInaudible: boolean;
+  isSeasonal: boolean;
+}
+
+export interface SectionBlockStreamResponse {
+  bookId: string;
+  sectionId: string;
+  sectionTitleEn: string;
+  sectionTitleAr?: string | null;
+  columns: string[];
+  blocks: SectionBlockStreamItem[];
+  prevSectionId?: string | null;
+  nextSectionId?: string | null;
+  prevSectionFirstChunkId?: string | null;
+  nextSectionFirstChunkId?: string | null;
+  nextSectionTitleEn?: string | null;
+}
+
 export interface LiveStatePayload {
   revision: number;
   mode: 'Reading' | 'Standby' | string;
@@ -127,6 +157,7 @@ export interface LiveStatePayload {
   prevSectionFirstChunkId?: string | null;
   nextSectionFirstChunkId?: string | null;
   nextSectionTitleEn?: string | null;
+  activeWindow?: ActiveWindowState | null;
 }
 
 export interface ControlTransferEvent {
