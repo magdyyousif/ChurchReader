@@ -144,5 +144,15 @@ public sealed class CopticCalendarServiceTests
         Assert.Equal("29 Kiahk 1741", json.GetProperty("copticDate").GetProperty("formattedEn").GetString());
         Assert.Equal("NativityFeast", json.GetProperty("primarySeason").GetString());
         Assert.Equal("SeedsAndHerbs", json.GetProperty("agriculturalPeriod").GetString());
+        Assert.Equal("Tuesday", json.GetProperty("dayOfWeek").GetString());
+
+        // Verify Dec 13, 2026 = 4 Kiahk 1743 (Sunday, Adam, Kiahk) and DayOfWeek serializes as string
+        var resp2 = await client.GetAsync("/api/calendar/day?date=2026-12-13");
+        Assert.Equal(HttpStatusCode.OK, resp2.StatusCode);
+        var json2 = await resp2.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("4 Kiahk 1743", json2.GetProperty("copticDate").GetProperty("formattedEn").GetString());
+        Assert.Equal("Sunday", json2.GetProperty("dayOfWeek").GetString());
+        Assert.Equal("Adam", json2.GetProperty("tune").GetString());
+        Assert.Equal("Kiahk", json2.GetProperty("primarySeason").GetString());
     }
 }

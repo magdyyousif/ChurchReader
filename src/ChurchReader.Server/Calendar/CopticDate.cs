@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ChurchReader.Server.Calendar;
 
 public readonly record struct CopticDate(int Year, int Month, int Day) : IComparable<CopticDate>
@@ -74,7 +76,7 @@ public sealed record LiturgicalDayInfo(
     DateOnly EffectiveGregorianDate,
     bool UseVespersNextDay,
     CopticDate CopticDate,
-    DayOfWeek DayOfWeek,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] DayOfWeek DayOfWeek,
     string Tune,
     string AgriculturalPeriod,
     bool Is29thCommemoration,

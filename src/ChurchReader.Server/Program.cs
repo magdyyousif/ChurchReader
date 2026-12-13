@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ChurchReader.Server.Auth;
 using ChurchReader.Server.Calendar;
 using ChurchReader.Server.Data;
@@ -74,7 +75,15 @@ builder.Services
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Admin", policy => policy.RequireRole("Admin"));
 
-builder.Services.AddSignalR();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+});
+
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+{
+    options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+});
 
 var app = builder.Build();
 
