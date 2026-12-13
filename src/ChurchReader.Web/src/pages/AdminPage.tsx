@@ -42,7 +42,7 @@ export function AdminPage({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [quickPins, setQuickPins] = useState<QuickPinItem[]>(initialQuickPins ?? []);
-  const [jumpHistory, setJumpHistory] = useState<string[]>([]);
+  const [jumpHistory, setJumpHistory] = useState<{ chunkId: string; playlistId?: string | null }[]>([]);
   const [navTab, setNavTab] = useState<'toc' | 'search'>('toc');
   const [mobilePane, setMobilePane] = useState<'deck' | 'nav'>('deck');
   const [viewMode, setViewMode] = useState<'focus' | 'full'>(initialViewMode);
@@ -143,7 +143,7 @@ export function AdminPage({
     void runAction(async () => {
       const currentId = state?.chunk?.id;
       if (currentId && currentId !== targetChunkId) {
-        setJumpHistory((prev) => [...prev.slice(-19), currentId]);
+        setJumpHistory((prev) => [...prev.slice(-19), { chunkId: currentId, playlistId: state?.activePlaylistId ?? null }]);
       }
       await adminApi.navigate(targetChunkId);
       setMobilePane('deck');
@@ -154,7 +154,11 @@ export function AdminPage({
       const first = await adminApi.getSectionFirstChunk(sectionId);
       const currentId = state?.chunk?.id;
       if (currentId && currentId !== first.chunkId) {
-        setJumpHistory((prev) => [...prev.slice(-19), currentId]);
+        setJumpHistory((prev) => [...prev.slice(-19), { chunkId: currentId, playlistId: state?.activePlaylistId ?? null }]);
+      }
+      // If a playlist was active, temporarily pause it so Next/Prev walks through the linked book/section cleanly
+      if (state?.activePlaylistId) {
+        await adminApi.setActivePlaylist(null, false);
       }
       await adminApi.navigate(first.chunkId);
       setMobilePane('deck');
@@ -162,9 +166,14 @@ export function AdminPage({
 
   const handleReturn = () => {
     if (jumpHistory.length === 0) return;
-    const previousChunkId = jumpHistory[jumpHistory.length - 1];
+    const entry = jumpHistory[jumpHistory.length - 1];
     setJumpHistory((prev) => prev.slice(0, -1));
-    void runAction(() => adminApi.navigate(previousChunkId));
+    void runAction(async () => {
+      if (entry.playlistId && entry.playlistId !== state?.activePlaylistId) {
+        await adminApi.setActivePlaylist(entry.playlistId, false);
+      }
+      await adminApi.navigate(entry.chunkId);
+    });
   };
 
   const handleToggleMode = () => {
@@ -245,6 +254,9 @@ export function AdminPage({
             dow
           )
         }
+        jumpBackCount={jumpHistory.length}
+        onReturn={handleReturn}
+        onJumpToSection={handleJumpToSection}
       />
     );
   }

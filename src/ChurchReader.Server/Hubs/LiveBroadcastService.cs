@@ -72,6 +72,7 @@ public sealed class LiveBroadcastService
         string? prevChunkId = null;
         string? nextChunkId = null;
         NextChunkPreview? nextPreview = null;
+        List<CrossRefLinkInfo> crossRefs = [];
 
         if (!string.IsNullOrEmpty(state.ActiveChunkId))
         {
@@ -85,6 +86,7 @@ public sealed class LiveBroadcastService
                     .ToList();
 
                 resolvedChunk = await _variableResolver.ResolveChunkAsync(ctx.Chunk, day, overrides, null, ct);
+                crossRefs = await ResolveCrossRefsAsync(resolvedChunk, day, ct);
 
                 var (prevId, nextId) = await ComputeAdjacentChunksAsync(
                     ctx.Book.Id,
@@ -136,7 +138,8 @@ public sealed class LiveBroadcastService
             ShowSilentPrayers: state.ShowSilentPrayers,
             ShowInstructions: state.ShowInstructions,
             SeasonOverride: state.SeasonOverride,
-            DayOfWeekOverride: state.DayOfWeekOverride);
+            DayOfWeekOverride: state.DayOfWeekOverride,
+            CrossRefs: crossRefs);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -348,6 +351,159 @@ public sealed class LiveBroadcastService
 
         var withSeason = _calendar.ApplySeasonOverride(day, state.SeasonOverride);
         return _calendar.ApplyDayOfWeekOverride(withSeason, state.DayOfWeekOverride);
+    }
+
+    public async Task<(string SectionId, string ChunkId, string? Label)?> ResolveFirstChunkInSectionAsync(
+        string sectionOrBookTarget,
+        CancellationToken ct = default)
+    {
+        var state = await _liveStateRepo.GetAsync(ct);
+        var day = ResolveActiveDay(state);
+
+        // Dynamic book-level link (e.g. "book:synaxarium" -> today's matching section/chunk!)
+        if (sectionOrBookTarget.StartsWith("book:", StringComparison.OrdinalIgnoreCase))
+        {
+            var targetBookId = sectionOrBookTarget["book:".Length..].Trim();
+            var toc = await _tocService.GetEvaluatedTocAsync(targetBookId, day, null, ct);
+            if (toc is null) return null;
+            var firstInBook = FindFirstMatchingChunkInNodes(toc.Sections, state.ShowSilentPrayers, state.ShowInstructions);
+            return firstInBook;
+        }
+
+        // Direct section lookup (including parent sections whose chunks live in child sections!)
+        var sec = await _libraryRepo.GetSectionByIdAsync(sectionOrBookTarget, ct);
+        if (sec is null) return null;
+
+        var directChunks = await _libraryRepo.GetChunksBySectionAsync(sec.Id, ct);
+        if (directChunks.Count > 0)
+        {
+            var match = directChunks.FirstOrDefault(c =>
+                            _ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day).Matches &&
+                            (state.ShowSilentPrayers || !c.IsInaudible) &&
+                            (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                        ?? directChunks.FirstOrDefault(c =>
+                            (state.ShowSilentPrayers || !c.IsInaudible) &&
+                            (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+                        ?? directChunks.FirstOrDefault();
+            if (match is not null)
+            {
+                return (sec.Id, match.Id, match.Label);
+            }
+        }
+
+        // Parent section with no direct chunks: walk its evaluated TOC subtree
+        var bookToc = await _tocService.GetEvaluatedTocAsync(sec.BookId, day, null, ct);
+        if (bookToc is null) return null;
+
+        TocSectionNode? FindNode(IReadOnlyList<TocSectionNode> nodes)
+        {
+            foreach (var n in nodes)
+            {
+                if (string.Equals(n.Id, sec.Id, StringComparison.Ordinal)) return n;
+                var found = FindNode(n.Children);
+                if (found is not null) return found;
+            }
+            return null;
+        }
+
+        var targetNode = FindNode(bookToc.Sections);
+        if (targetNode is null) return null;
+
+        return FindFirstMatchingChunkInNodes([targetNode], state.ShowSilentPrayers, state.ShowInstructions)
+               ?? FindFirstAnyChunkInNodes([targetNode]);
+    }
+
+    private static (string SectionId, string ChunkId, string? Label)? FindFirstMatchingChunkInNodes(
+        IReadOnlyList<TocSectionNode> nodes,
+        bool showSilentPrayers,
+        bool showInstructions)
+    {
+        foreach (var node in nodes)
+        {
+            if (!node.IsSelectedForSlot) continue;
+            var match = node.Chunks.FirstOrDefault(c =>
+                c.MatchesActiveDate &&
+                (showSilentPrayers || !c.IsInaudible) &&
+                (showInstructions || !c.IsInstructionOnly));
+            if (match is not null)
+            {
+                return (node.Id, match.Id, match.Label);
+            }
+            var childMatch = FindFirstMatchingChunkInNodes(node.Children, showSilentPrayers, showInstructions);
+            if (childMatch is not null) return childMatch;
+        }
+        return null;
+    }
+
+    private static (string SectionId, string ChunkId, string? Label)? FindFirstAnyChunkInNodes(
+        IReadOnlyList<TocSectionNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.Chunks.Count > 0)
+            {
+                return (node.Id, node.Chunks[0].Id, node.Chunks[0].Label);
+            }
+            var child = FindFirstAnyChunkInNodes(node.Children);
+            if (child is not null) return child;
+        }
+        return null;
+    }
+
+    private async Task<List<CrossRefLinkInfo>> ResolveCrossRefsAsync(
+        ResolvedChunkPayload chunk,
+        LiturgicalDayInfo day,
+        CancellationToken ct)
+    {
+        var refIds = new List<string>();
+        void AddUnique(string? id)
+        {
+            if (!string.IsNullOrWhiteSpace(id) && !refIds.Contains(id, StringComparer.Ordinal))
+            {
+                refIds.Add(id);
+            }
+        }
+
+        AddUnique(chunk.CrossRefSectionId);
+        foreach (var blk in chunk.Blocks)
+        {
+            AddUnique(blk.CrossRefSectionId);
+        }
+
+        if (refIds.Count == 0) return [];
+
+        var results = new List<CrossRefLinkInfo>(refIds.Count);
+        foreach (var refId in refIds)
+        {
+            if (refId.StartsWith("book:", StringComparison.OrdinalIgnoreCase))
+            {
+                var targetBookId = refId["book:".Length..].Trim();
+                var targetBook = await _libraryRepo.GetBookByIdAsync(targetBookId, ct);
+                if (targetBook is null) continue;
+
+                // Try to show today's active section title (e.g. "4 Kiahk — ...")
+                var readings = await _tocService.GetTodayReadingsAsync(day, ct);
+                var todayForBook = readings.FirstOrDefault(r => string.Equals(r.Book.Id, targetBookId, StringComparison.OrdinalIgnoreCase));
+                results.Add(new CrossRefLinkInfo(
+                    SectionId: refId,
+                    BookId: targetBook.Id,
+                    BookTitleEn: targetBook.TitleEn,
+                    SectionTitleEn: todayForBook?.Section.TitleEn ?? $"Today ({day.CopticDate.FormattedEn})",
+                    SectionTitleAr: todayForBook?.Section.TitleAr));
+                continue;
+            }
+
+            var sec = await _libraryRepo.GetSectionByIdAsync(refId, ct);
+            if (sec is null) continue;
+            var book = await _libraryRepo.GetBookByIdAsync(sec.BookId, ct);
+            results.Add(new CrossRefLinkInfo(
+                SectionId: sec.Id,
+                BookId: sec.BookId,
+                BookTitleEn: book?.TitleEn ?? sec.BookId,
+                SectionTitleEn: sec.TitleEn,
+                SectionTitleAr: sec.TitleAr));
+        }
+        return results;
     }
 
     private async Task HandleControlTransferredAsync(ControlTransferEvent ev)
