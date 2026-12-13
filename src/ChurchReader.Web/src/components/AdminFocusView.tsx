@@ -15,6 +15,8 @@ interface AdminFocusViewProps {
   onDismissNotice: () => void;
   onPrev: () => void;
   onNext: () => void;
+  onPrevSection?: () => void;
+  onNextSection?: () => void;
   onTakeOver: () => void;
   onOpenFullView: () => void;
   onSelectDayOfWeek?: (dayOfWeek: string | null) => void;
@@ -36,6 +38,8 @@ export function AdminFocusView({
   onDismissNotice,
   onPrev,
   onNext,
+  onPrevSection,
+  onNextSection,
   onTakeOver,
   onOpenFullView,
   onSelectDayOfWeek,
@@ -83,7 +87,17 @@ export function AdminFocusView({
       if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) {
         return;
       }
-      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      if (e.shiftKey && e.key === 'ArrowRight') {
+        if (onNextSection && state?.nextSectionFirstChunkId) {
+          e.preventDefault();
+          onNextSection();
+        }
+      } else if (e.shiftKey && e.key === 'ArrowLeft') {
+        if (onPrevSection && state?.prevSectionFirstChunkId) {
+          e.preventDefault();
+          onPrevSection();
+        }
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
         if (state?.nextChunkId) {
           e.preventDefault();
           onNext();
@@ -97,7 +111,18 @@ export function AdminFocusView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canControl, busy, state?.nextChunkId, state?.prevChunkId, onNext, onPrev]);
+  }, [
+    canControl,
+    busy,
+    state?.nextChunkId,
+    state?.prevChunkId,
+    state?.nextSectionFirstChunkId,
+    state?.prevSectionFirstChunkId,
+    onNext,
+    onPrev,
+    onNextSection,
+    onPrevSection
+  ]);
 
   return (
     <div className="cr-focus-root" data-testid="admin-workspace" data-view="focus">
@@ -257,6 +282,19 @@ export function AdminFocusView({
       </main>
 
       <footer className="cr-focus-controls" aria-label="Slide navigation controls">
+        {onPrevSection && (
+          <button
+            type="button"
+            className="cr-btn cr-focus-sec-btn"
+            disabled={!canControl || !state?.prevSectionFirstChunkId || busy}
+            onClick={onPrevSection}
+            title="Jump to start of previous section (Shift + ←)"
+            aria-label="Previous Section"
+            data-testid="nav-prev-section-btn"
+          >
+            ⏮ Prev Section
+          </button>
+        )}
         <button
           type="button"
           className="cr-btn cr-focus-nav-btn"
@@ -275,6 +313,23 @@ export function AdminFocusView({
         >
           Next →
         </button>
+        {onNextSection && (
+          <button
+            type="button"
+            className="cr-btn cr-focus-sec-btn"
+            disabled={!canControl || !state?.nextSectionFirstChunkId || busy}
+            onClick={onNextSection}
+            title={
+              state?.nextSectionTitleEn
+                ? `Skip entire section → ${state.nextSectionTitleEn} (Shift + →)`
+                : 'Skip current section (Shift + →)'
+            }
+            aria-label="Skip Section"
+            data-testid="nav-next-section-btn"
+          >
+            Skip Section ⏭
+          </button>
+        )}
       </footer>
     </div>
   );

@@ -124,6 +124,9 @@ export interface LiveStatePayload {
   crossRefs?: CrossRefLinkInfo[];
   flowPosition?: number | null;
   flowTotal?: number | null;
+  prevSectionFirstChunkId?: string | null;
+  nextSectionFirstChunkId?: string | null;
+  nextSectionTitleEn?: string | null;
 }
 
 export interface ControlTransferEvent {

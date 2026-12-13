@@ -47,7 +47,10 @@ public sealed record LiveStatePayload(
     string? DayOfWeekOverride = null,
     IReadOnlyList<CrossRefLinkInfo>? CrossRefs = null,
     int? FlowPosition = null,
-    int? FlowTotal = null);
+    int? FlowTotal = null,
+    string? PrevSectionFirstChunkId = null,
+    string? NextSectionFirstChunkId = null,
+    string? NextSectionTitleEn = null);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);
@@ -64,6 +67,7 @@ public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToSta
 public sealed record StartBookFlowRequest(string BookId);
 public sealed record SetSectionPinRequest(bool IsPinnedQuickJump);
 public sealed record SetSectionRuleRequest(string? LiturgicalRuleJson);
+public sealed record SetSectionSkipRequest(bool IsSkipped);
 public sealed record QuickPinItem(
     string SectionId,
     string BookId,

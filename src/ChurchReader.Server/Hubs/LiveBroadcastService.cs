@@ -71,6 +71,9 @@ public sealed class LiveBroadcastService
         ResolvedChunkPayload? resolvedChunk = null;
         string? prevChunkId = null;
         string? nextChunkId = null;
+        string? prevSectionFirstChunkId = null;
+        string? nextSectionFirstChunkId = null;
+        string? nextSectionTitleEn = null;
         int? flowPosition = null;
         int? flowTotal = null;
         NextChunkPreview? nextPreview = null;
@@ -90,7 +93,7 @@ public sealed class LiveBroadcastService
                 resolvedChunk = await _variableResolver.ResolveChunkAsync(ctx.Chunk, day, overrides, null, ct);
                 crossRefs = await ResolveCrossRefsAsync(resolvedChunk, day, ct);
 
-                var (prevId, nextId, pos, total) = await ComputeAdjacentChunksAsync(
+                var (prevId, nextId, prevSecFirstId, nextSecFirstId, nextSecTitle, pos, total) = await ComputeAdjacentChunksAsync(
                     ctx.Book.Id,
                     ctx.Chunk.Id,
                     state.ActivePlaylistId,
@@ -100,6 +103,9 @@ public sealed class LiveBroadcastService
                     ct);
                 prevChunkId = prevId;
                 nextChunkId = nextId;
+                prevSectionFirstChunkId = prevSecFirstId;
+                nextSectionFirstChunkId = nextSecFirstId;
+                nextSectionTitleEn = nextSecTitle;
                 flowPosition = pos;
                 flowTotal = total;
 
@@ -145,7 +151,10 @@ public sealed class LiveBroadcastService
             DayOfWeekOverride: state.DayOfWeekOverride,
             CrossRefs: crossRefs,
             FlowPosition: flowPosition,
-            FlowTotal: flowTotal);
+            FlowTotal: flowTotal,
+            PrevSectionFirstChunkId: prevSectionFirstChunkId,
+            NextSectionFirstChunkId: nextSectionFirstChunkId,
+            NextSectionTitleEn: nextSectionTitleEn);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -169,6 +178,18 @@ public sealed class LiveBroadcastService
     {
         var snapshot = await BuildSnapshotAsync(ct);
         var targetId = delta >= 0 ? snapshot.NextChunkId : snapshot.PrevChunkId;
+        if (string.IsNullOrEmpty(targetId))
+        {
+            return snapshot;
+        }
+
+        return await NavigateToChunkAsync(targetId, ct);
+    }
+
+    public async Task<LiveStatePayload> StepSectionAsync(int delta, CancellationToken ct = default)
+    {
+        var snapshot = await BuildSnapshotAsync(ct);
+        var targetId = delta >= 0 ? snapshot.NextSectionFirstChunkId : snapshot.PrevSectionFirstChunkId;
         if (string.IsNullOrEmpty(targetId))
         {
             return snapshot;
@@ -289,11 +310,12 @@ public sealed class LiveBroadcastService
                 var allowedSections = ComputeInSeasonPlaylistSections(ordered, day);
                 nextChunkId = ordered
                     .FirstOrDefault(c =>
+                        !c.SectionIsSkipped &&
                         allowedSections.Contains(c.SectionId) &&
                         _ruleEvaluator.Evaluate(c.ChunkLiturgicalRuleJson, day).Matches &&
                         (currentState.ShowSilentPrayers || !c.IsInaudible) &&
                         (currentState.ShowInstructions || !c.IsInstructionOnly))
-                    ?.Id ?? ordered.FirstOrDefault()?.Id;
+                    ?.Id ?? ordered.FirstOrDefault(c => !c.SectionIsSkipped)?.Id ?? ordered.FirstOrDefault()?.Id;
             }
         }
 
@@ -307,6 +329,58 @@ public sealed class LiveBroadcastService
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
+    public sealed record FlowStep(string ChunkId, string SectionId, string SectionTitleEn);
+
+    public async Task<IReadOnlyList<FlowStep>> BuildBookFlowStepsAsync(
+        string bookId,
+        LiturgicalDayInfo day,
+        bool showSilentPrayers,
+        bool showInstructions,
+        string? includeChunkId = null,
+        CancellationToken ct = default)
+    {
+        var steps = new List<FlowStep>();
+        var toc = await _tocService.GetEvaluatedTocAsync(bookId, day, null, ct);
+        if (toc is null) return steps;
+
+        bool SubtreeContainsActive(TocSectionNode node) =>
+            !string.IsNullOrEmpty(includeChunkId) &&
+            (node.Chunks.Any(c => c.Id == includeChunkId) || node.Children.Any(SubtreeContainsActive));
+
+        void Collect(IReadOnlyList<TocSectionNode> nodes, bool ancestorSkipped)
+        {
+            foreach (var node in nodes)
+            {
+                var isSkipped = ancestorSkipped || node.IsSkipped;
+                var subtreeHasActive = SubtreeContainsActive(node);
+                if ((!node.IsSelectedForSlot || isSkipped) && !subtreeHasActive)
+                {
+                    continue;
+                }
+
+                var containsActive = !string.IsNullOrEmpty(includeChunkId) && node.Chunks.Any(c => c.Id == includeChunkId);
+                if ((node.IsSelectedForSlot && !isSkipped) || containsActive)
+                {
+                    foreach (var ch in node.Chunks)
+                    {
+                        var audibleAllowed = showSilentPrayers || !ch.IsInaudible;
+                        var instructionAllowed = showInstructions || !ch.IsInstructionOnly;
+                        var normalInclude = !isSkipped && node.IsSelectedForSlot && ch.MatchesActiveDate && audibleAllowed && instructionAllowed;
+                        if (normalInclude || ch.Id == includeChunkId)
+                        {
+                            steps.Add(new FlowStep(ch.Id, node.Id, node.TitleEn));
+                        }
+                    }
+                }
+
+                Collect(node.Children, isSkipped);
+            }
+        }
+
+        Collect(toc.Sections, ancestorSkipped: false);
+        return steps;
+    }
+
     public async Task<IReadOnlyList<string>> BuildBookFlowSequenceAsync(
         string bookId,
         LiturgicalDayInfo day,
@@ -315,44 +389,8 @@ public sealed class LiveBroadcastService
         string? includeChunkId = null,
         CancellationToken ct = default)
     {
-        var sequence = new List<string>();
-        var toc = await _tocService.GetEvaluatedTocAsync(bookId, day, null, ct);
-        if (toc is null) return sequence;
-
-        bool SubtreeContainsActive(TocSectionNode node) =>
-            !string.IsNullOrEmpty(includeChunkId) &&
-            (node.Chunks.Any(c => c.Id == includeChunkId) || node.Children.Any(SubtreeContainsActive));
-
-        void Collect(IReadOnlyList<TocSectionNode> nodes)
-        {
-            foreach (var node in nodes)
-            {
-                var subtreeHasActive = SubtreeContainsActive(node);
-                if (!node.IsSelectedForSlot && !subtreeHasActive)
-                {
-                    continue;
-                }
-
-                var containsActive = !string.IsNullOrEmpty(includeChunkId) && node.Chunks.Any(c => c.Id == includeChunkId);
-                if (node.IsSelectedForSlot || containsActive)
-                {
-                    foreach (var ch in node.Chunks)
-                    {
-                        var audibleAllowed = showSilentPrayers || !ch.IsInaudible;
-                        var instructionAllowed = showInstructions || !ch.IsInstructionOnly;
-                        if ((ch.MatchesActiveDate && audibleAllowed && instructionAllowed) || ch.Id == includeChunkId)
-                        {
-                            sequence.Add(ch.Id);
-                        }
-                    }
-                }
-
-                Collect(node.Children);
-            }
-        }
-
-        Collect(toc.Sections);
-        return sequence;
+        var steps = await BuildBookFlowStepsAsync(bookId, day, showSilentPrayers, showInstructions, includeChunkId, ct);
+        return steps.Select(s => s.ChunkId).ToList();
     }
 
     public async Task<LiveStatePayload> StartBookFlowAsync(string bookId, CancellationToken ct = default)
@@ -505,7 +543,7 @@ public sealed class LiveBroadcastService
     {
         foreach (var node in nodes)
         {
-            if (!node.IsSelectedForSlot) continue;
+            if (!node.IsSelectedForSlot || node.IsSkipped) continue;
             var match = node.Chunks.FirstOrDefault(c =>
                 c.MatchesActiveDate &&
                 (showSilentPrayers || !c.IsInaudible) &&
@@ -655,7 +693,14 @@ public sealed class LiveBroadcastService
         return allowed;
     }
 
-    private async Task<(string? PrevId, string? NextId, int? Position, int? Total)> ComputeAdjacentChunksAsync(
+    private async Task<(
+        string? PrevId,
+        string? NextId,
+        string? PrevSectionFirstChunkId,
+        string? NextSectionFirstChunkId,
+        string? NextSectionTitleEn,
+        int? Position,
+        int? Total)> ComputeAdjacentChunksAsync(
         string bookId,
         string activeChunkId,
         string? activePlaylistId,
@@ -664,31 +709,32 @@ public sealed class LiveBroadcastService
         bool showInstructions,
         CancellationToken ct)
     {
-        IReadOnlyList<string> sequence;
+        IReadOnlyList<FlowStep> steps;
 
         if (!string.IsNullOrWhiteSpace(activePlaylistId))
         {
-            var seqList = new List<string>();
+            var seqList = new List<FlowStep>();
             var playlistChunks = await _playlistRepo.GetOrderedChunkRefsAsync(activePlaylistId, ct);
             var allowedSections = ComputeInSeasonPlaylistSections(playlistChunks, day);
             foreach (var ch in playlistChunks)
             {
                 var sectionInSeason = allowedSections.Contains(ch.SectionId);
                 var chunkInSeason = _ruleEvaluator.Evaluate(ch.ChunkLiturgicalRuleJson, day).Matches;
-                var allowed = sectionInSeason &&
+                var allowed = !ch.SectionIsSkipped &&
+                              sectionInSeason &&
                               chunkInSeason &&
                               (showSilentPrayers || !ch.IsInaudible) &&
                               (showInstructions || !ch.IsInstructionOnly);
                 if (allowed || ch.Id == activeChunkId)
                 {
-                    seqList.Add(ch.Id);
+                    seqList.Add(new FlowStep(ch.Id, ch.SectionId, ch.SectionTitleEn));
                 }
             }
-            sequence = seqList;
+            steps = seqList;
         }
         else
         {
-            sequence = await BuildBookFlowSequenceAsync(
+            steps = await BuildBookFlowStepsAsync(
                 bookId,
                 day,
                 showSilentPrayers,
@@ -698,9 +744,9 @@ public sealed class LiveBroadcastService
         }
 
         var idx = -1;
-        for (var i = 0; i < sequence.Count; i++)
+        for (var i = 0; i < steps.Count; i++)
         {
-            if (string.Equals(sequence[i], activeChunkId, StringComparison.Ordinal))
+            if (string.Equals(steps[i].ChunkId, activeChunkId, StringComparison.Ordinal))
             {
                 idx = i;
                 break;
@@ -709,12 +755,42 @@ public sealed class LiveBroadcastService
 
         if (idx < 0)
         {
-            return (null, null, null, null);
+            return (null, null, null, null, null, null, null);
         }
 
-        var prevId = idx > 0 ? sequence[idx - 1] : null;
-        var nextId = idx + 1 < sequence.Count ? sequence[idx + 1] : null;
-        return (prevId, nextId, idx + 1, sequence.Count);
+        var prevId = idx > 0 ? steps[idx - 1].ChunkId : null;
+        var nextId = idx + 1 < steps.Count ? steps[idx + 1].ChunkId : null;
+
+        var currentSectionId = steps[idx].SectionId;
+
+        string? nextSecFirstId = null;
+        string? nextSecTitle = null;
+        for (var j = idx + 1; j < steps.Count; j++)
+        {
+            if (!string.Equals(steps[j].SectionId, currentSectionId, StringComparison.Ordinal))
+            {
+                nextSecFirstId = steps[j].ChunkId;
+                nextSecTitle = steps[j].SectionTitleEn;
+                break;
+            }
+        }
+
+        string? prevSecFirstId = null;
+        for (var j = idx - 1; j >= 0; j--)
+        {
+            if (!string.Equals(steps[j].SectionId, currentSectionId, StringComparison.Ordinal))
+            {
+                var targetSecId = steps[j].SectionId;
+                while (j > 0 && string.Equals(steps[j - 1].SectionId, targetSecId, StringComparison.Ordinal))
+                {
+                    j--;
+                }
+                prevSecFirstId = steps[j].ChunkId;
+                break;
+            }
+        }
+
+        return (prevId, nextId, prevSecFirstId, nextSecFirstId, nextSecTitle, idx + 1, steps.Count);
     }
 
     private async Task<NextChunkPreview?> BuildNextPreviewAsync(

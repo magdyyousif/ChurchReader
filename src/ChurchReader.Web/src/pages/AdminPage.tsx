@@ -250,6 +250,8 @@ export function AdminPage({
         onDismissNotice={() => setNotice(null)}
         onPrev={() => void runAction(() => adminApi.prev())}
         onNext={() => void runAction(() => adminApi.next())}
+        onPrevSection={() => void runAction(() => adminApi.prevSection())}
+        onNextSection={() => void runAction(() => adminApi.nextSection())}
         onTakeOver={handleTakeOver}
         onOpenFullView={() => setViewMode('full')}
         onSelectDayOfWeek={(dow) =>
@@ -386,6 +388,8 @@ export function AdminPage({
             jumpBackCount={jumpHistory.length}
             onPrev={() => void runAction(() => adminApi.prev())}
             onNext={() => void runAction(() => adminApi.next())}
+            onPrevSection={() => void runAction(() => adminApi.prevSection())}
+            onNextSection={() => void runAction(() => adminApi.nextSection())}
             onReturn={handleReturn}
             onJumpToChunk={handleJumpToChunk}
             onJumpToSection={handleJumpToSection}

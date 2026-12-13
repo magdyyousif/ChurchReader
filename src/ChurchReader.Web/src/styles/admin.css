@@ -761,6 +761,52 @@
   gap: 0.35rem;
 }
 
+.cr-toc-section-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cr-toc-section-row > .cr-toc-section-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cr-toc-skip-btn {
+  flex: 0 0 auto;
+  padding: 0.18rem 0.45rem;
+  border-radius: 0.35rem;
+  border: 1px solid rgba(212, 163, 89, 0.22);
+  background: transparent;
+  color: #a89986;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cr-toc-skip-btn:hover:not(:disabled) {
+  border-color: rgba(212, 163, 89, 0.55);
+  color: #f3ece1;
+}
+
+.cr-toc-skip-btn.is-skipped {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #fca5a5;
+}
+
+.cr-toc-section.is-skipped-section > .cr-toc-section-row > .cr-toc-section-toggle {
+  opacity: 0.52;
+  text-decoration: line-through;
+}
+
+.cr-mini-skipped {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.cr-toc-depth-0 > .cr-toc-section-row > .cr-toc-section-title,
 .cr-toc-depth-0 > .cr-toc-section-title {
   font-weight: 700;
   color: #e9c27c;
@@ -1413,8 +1459,8 @@
 .cr-focus-controls {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
-  gap: 0.85rem;
+  grid-template-columns: auto 1fr 1.35fr auto;
+  gap: 0.65rem;
   padding: 0.75rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
   background: #1a1612;
   border-top: 1px solid rgba(212, 163, 89, 0.24);
@@ -1431,6 +1477,25 @@
   border-radius: 0.8rem;
 }
 
+.cr-focus-sec-btn {
+  min-height: 4.5rem;
+  padding: 0 0.95rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  border-radius: 0.8rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cr-focus-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cr-focus-sec-btn {
+    min-height: 2.8rem;
+    font-size: 0.84rem;
+  }
+}
+
 /* Keep Full View Prev/Next bar sticky at bottom to reduce scrolling there too */
 .cr-quick-step-bar {
   position: sticky;
@@ -1439,4 +1504,11 @@
   background: rgba(20, 17, 15, 0.94);
   backdrop-filter: blur(6px);
   padding: 0.55rem 0;
+}
+
+.cr-btn-sec-step {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-weight: 600;
 }

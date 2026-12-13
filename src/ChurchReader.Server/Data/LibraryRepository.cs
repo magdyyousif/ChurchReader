@@ -70,11 +70,11 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         cmd.CommandText = """
             INSERT INTO Section (
                 Id, BookId, ParentSectionId, TitleEn, TitleAr, TitleCop,
-                CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange
+                CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange, IsSkipped
             )
             VALUES (
                 $id, $bookId, $parentSectionId, $titleEn, $titleAr, $titleCop,
-                $canonicalOrder, $slotKey, $liturgicalRuleJson, $isPinnedQuickJump, $sourcePageRange
+                $canonicalOrder, $slotKey, $liturgicalRuleJson, $isPinnedQuickJump, $sourcePageRange, $isSkipped
             )
             ON CONFLICT(Id) DO UPDATE SET
                 BookId = excluded.BookId,
@@ -99,6 +99,7 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         cmd.Parameters.AddWithValue("$liturgicalRuleJson", (object?)section.LiturgicalRuleJson ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$isPinnedQuickJump", section.IsPinnedQuickJump ? 1 : 0);
         cmd.Parameters.AddWithValue("$sourcePageRange", (object?)section.SourcePageRange ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$isSkipped", section.IsSkipped ? 1 : 0);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -112,13 +113,23 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
+    public async Task<bool> SetSectionSkippedAsync(string sectionId, bool isSkipped, CancellationToken ct = default)
+    {
+        await using var conn = connectionFactory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Section SET IsSkipped = $skipped WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$skipped", isSkipped ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", sectionId);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
     public async Task<IReadOnlyList<SectionRecord>> GetSectionsByBookAsync(string bookId, CancellationToken ct = default)
     {
         await using var conn = connectionFactory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT Id, BookId, ParentSectionId, TitleEn, TitleAr, TitleCop,
-                   CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange
+                   CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange, IsSkipped
             FROM Section
             WHERE BookId = $bookId
             ORDER BY CanonicalOrder ASC, Id ASC;
@@ -357,7 +368,7 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT Id, BookId, ParentSectionId, TitleEn, TitleAr, TitleCop,
-                   CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange
+                   CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange, IsSkipped
             FROM Section
             WHERE Id = $id;
             """;
@@ -421,7 +432,8 @@ public sealed class LibraryRepository(ISqliteConnectionFactory connectionFactory
         SlotKey: r.IsDBNull(7) ? null : r.GetString(7),
         LiturgicalRuleJson: r.IsDBNull(8) ? null : r.GetString(8),
         IsPinnedQuickJump: r.GetInt32(9) != 0,
-        SourcePageRange: r.IsDBNull(10) ? null : r.GetString(10));
+        SourcePageRange: r.IsDBNull(10) ? null : r.GetString(10),
+        IsSkipped: r.GetInt32(11) != 0);
 
     private static ChunkRecord ReadChunk(SqliteDataReader r) => new(
         Id: r.GetString(0),

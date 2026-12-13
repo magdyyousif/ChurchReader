@@ -143,6 +143,9 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             """),
         (6, "LiveStateDayOfWeekOverride", """
             ALTER TABLE LiveState ADD COLUMN DayOfWeekOverride TEXT;
+            """),
+        (7, "SectionIsSkipped", """
+            ALTER TABLE Section ADD COLUMN IsSkipped INTEGER NOT NULL DEFAULT 0;
             """)
     ];
 

@@ -47,7 +47,9 @@ public sealed record PlaylistChunkRef(
     string? SectionLiturgicalRuleJson,
     string? ChunkLiturgicalRuleJson,
     bool IsInaudible,
-    bool IsInstructionOnly);
+    bool IsInstructionOnly,
+    string SectionTitleEn = "",
+    bool SectionIsSkipped = false);
 
 public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactory)
 {
@@ -224,7 +226,7 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
         cmd.CommandText = """
             SELECT c.Id, c.SectionId, s.ParentSectionId, s.SlotKey,
                    s.LiturgicalRuleJson, c.LiturgicalRuleJson,
-                   c.IsInaudible, c.BlocksJson
+                   c.IsInaudible, c.BlocksJson, s.TitleEn, s.IsSkipped
             FROM PlaylistItem i
             INNER JOIN Section s ON s.Id = i.SectionId
             INNER JOIN Chunk c ON c.SectionId = i.SectionId
@@ -247,7 +249,9 @@ public sealed class PlaylistRepository(ISqliteConnectionFactory connectionFactor
                 SectionLiturgicalRuleJson: r.IsDBNull(4) ? null : r.GetString(4),
                 ChunkLiturgicalRuleJson: r.IsDBNull(5) ? null : r.GetString(5),
                 IsInaudible: r.GetInt32(6) != 0,
-                IsInstructionOnly: TocService.IsInstructionOnlyBlocksJson(blocksJson)));
+                IsInstructionOnly: TocService.IsInstructionOnlyBlocksJson(blocksJson),
+                SectionTitleEn: r.GetString(8),
+                SectionIsSkipped: r.GetInt32(9) != 0));
         }
         return items;
     }

@@ -20,7 +20,8 @@ public sealed record SectionRecord(
     string? SlotKey,
     string? LiturgicalRuleJson,
     bool IsPinnedQuickJump,
-    string? SourcePageRange);
+    string? SourcePageRange,
+    bool IsSkipped = false);
 
 public sealed record SectionTreeNode(
     SectionRecord Section,

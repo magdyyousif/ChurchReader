@@ -11,6 +11,8 @@ interface LiveOperatingDeckProps {
   jumpBackCount: number;
   onPrev: () => void;
   onNext: () => void;
+  onPrevSection?: () => void;
+  onNextSection?: () => void;
   onReturn: () => void;
   onJumpToChunk: (chunkId: string) => void;
   onJumpToSection: (sectionId: string) => void;
@@ -29,6 +31,8 @@ export function LiveOperatingDeck({
   jumpBackCount,
   onPrev,
   onNext,
+  onPrevSection,
+  onNextSection,
   onReturn,
   onJumpToChunk,
   onJumpToSection,
@@ -287,6 +291,18 @@ export function LiveOperatingDeck({
 
       {/* Big Thumb-Friendly Prev / Next Bar */}
       <div className="cr-quick-step-bar">
+        {onPrevSection && (
+          <button
+            type="button"
+            className="cr-btn cr-btn-sec-step"
+            disabled={!canControl || !state?.prevSectionFirstChunkId || busy}
+            onClick={onPrevSection}
+            title="Jump to start of previous section"
+            data-testid="nav-prev-section-btn"
+          >
+            ⏮ Prev Section
+          </button>
+        )}
         <button
           type="button"
           className="cr-btn cr-btn-nav"
@@ -305,6 +321,22 @@ export function LiveOperatingDeck({
         >
           Next →
         </button>
+        {onNextSection && (
+          <button
+            type="button"
+            className="cr-btn cr-btn-sec-step"
+            disabled={!canControl || !state?.nextSectionFirstChunkId || busy}
+            onClick={onNextSection}
+            title={
+              state?.nextSectionTitleEn
+                ? `Skip entire section → ${state.nextSectionTitleEn}`
+                : 'Skip current section'
+            }
+            data-testid="nav-next-section-btn"
+          >
+            Skip Section ⏭
+          </button>
+        )}
       </div>
     </div>
   );
