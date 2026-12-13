@@ -68,6 +68,7 @@ export interface TocSectionNode {
   chunks: TocChunkSummary[];
   children: TocSectionNode[];
   liturgicalRuleJson?: string | null;
+  isSkipped?: boolean;
 }
 
 export interface EvaluatedBookToc {
@@ -239,6 +240,8 @@ export const adminApi = {
     }),
   next: () => fetchJson<LiveStatePayload>('/api/admin/live/next', { method: 'POST' }),
   prev: () => fetchJson<LiveStatePayload>('/api/admin/live/prev', { method: 'POST' }),
+  nextSection: () => fetchJson<LiveStatePayload>('/api/admin/live/next-section', { method: 'POST' }),
+  prevSection: () => fetchJson<LiveStatePayload>('/api/admin/live/prev-section', { method: 'POST' }),
   setMode: (mode: 'Reading' | 'Standby') =>
     fetchJson<LiveStatePayload>('/api/admin/live/mode', {
       method: 'POST',
@@ -404,6 +407,14 @@ export const adminApi = {
       {
         method: 'PUT',
         body: JSON.stringify({ liturgicalRuleJson })
+      }
+    ),
+  setSectionSkipped: (sectionId: string, isSkipped: boolean) =>
+    fetchJson<{ sectionId: string; isSkipped: boolean }>(
+      `/api/admin/sections/${encodeURIComponent(sectionId)}/skip`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ isSkipped })
       }
     )
 };

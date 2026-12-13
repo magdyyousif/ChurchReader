@@ -30,7 +30,8 @@ public sealed record TocSectionNode(
     int RulePriority,
     IReadOnlyList<TocChunkSummary> Chunks,
     IReadOnlyList<TocSectionNode> Children,
-    string? LiturgicalRuleJson = null);
+    string? LiturgicalRuleJson = null,
+    bool IsSkipped = false);
 
 public sealed record EvaluatedBookToc(
     BookRecord Book,
@@ -177,7 +178,8 @@ public sealed class TocService(
                     RulePriority: eval.Priority,
                     Chunks: secChunks,
                     Children: BuildLevel(sec.Id),
-                    LiturgicalRuleJson: sec.LiturgicalRuleJson));
+                    LiturgicalRuleJson: sec.LiturgicalRuleJson,
+                    IsSkipped: sec.IsSkipped));
             }
 
             return nodes;
@@ -199,8 +201,24 @@ public sealed class TocService(
         foreach (var book in readingBooks)
         {
             var sections = await libraryRepository.GetSectionsByBookAsync(book.Id, ct);
+            var byId = sections.ToDictionary(s => s.Id, StringComparer.Ordinal);
+            bool IsEffectivelySkipped(SectionRecord s)
+            {
+                var cur = s;
+                var guard = 0;
+                while (cur is not null && guard++ < 16)
+                {
+                    if (cur.IsSkipped) return true;
+                    if (string.IsNullOrEmpty(cur.ParentSectionId) || !byId.TryGetValue(cur.ParentSectionId, out cur))
+                    {
+                        break;
+                    }
+                }
+                return false;
+            }
+
             var matchedSections = sections
-                .Where(s => !string.IsNullOrWhiteSpace(s.LiturgicalRuleJson))
+                .Where(s => !IsEffectivelySkipped(s) && !string.IsNullOrWhiteSpace(s.LiturgicalRuleJson))
                 .Select(s => (Section: s, Eval: ruleEvaluator.Evaluate(s.LiturgicalRuleJson, day)))
                 .Where(x => x.Eval.Matches)
                 .OrderByDescending(x => x.Eval.Priority)

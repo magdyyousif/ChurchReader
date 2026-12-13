@@ -208,6 +208,29 @@ export function TocAndSearchPanel({
     setExpandedOtherSlots((prev) => ({ ...prev, [slotKey]: !prev[slotKey] }));
   };
 
+  const [skipBusyId, setSkipBusyId] = useState<string | null>(null);
+
+  const handleToggleSectionSkip = async (node: TocSectionNode) => {
+    const nextSkipped = !Boolean(node.isSkipped);
+    setSkipBusyId(node.id);
+    try {
+      await adminApi.setSectionSkipped(node.id, nextSkipped);
+      const patchNodes = (list: TocSectionNode[]): TocSectionNode[] =>
+        list.map((item) =>
+          item.id === node.id
+            ? { ...item, isSkipped: nextSkipped }
+            : item.children.length > 0
+              ? { ...item, children: patchNodes(item.children) }
+              : item
+        );
+      setToc((prev) => (prev ? { ...prev, sections: patchNodes(prev.sections) } : prev));
+    } catch {
+      // ignore transient error
+    } finally {
+      setSkipBusyId(null);
+    }
+  };
+
   const renderSectionNode = (node: TocSectionNode, depth: number) => {
     const groupedChildren = groupSeasonalSlots ? groupSiblingsBySlot(node.children) : null;
     const visibleChunks = showInstructions
@@ -224,46 +247,64 @@ export function TocAndSearchPanel({
           : null;
 
     const isOutOfSeason = Boolean(node.liturgicalRuleJson) && !node.isSelectedForSlot;
+    const isSkipped = Boolean(node.isSkipped);
 
     return (
       <div
         key={node.id}
-        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)} ${hasLiveChunk ? 'has-live-chunk' : ''} ${isOutOfSeason ? 'is-out-of-season' : ''}`}
+        className={`cr-toc-section cr-toc-depth-${Math.min(depth, 2)} ${hasLiveChunk ? 'has-live-chunk' : ''} ${isOutOfSeason ? 'is-out-of-season' : ''} ${isSkipped ? 'is-skipped-section' : ''}`}
         data-section-id={node.id}
       >
-        <button
-          type="button"
-          className="cr-toc-section-title cr-toc-section-toggle"
-          aria-expanded={hasContent ? isExpanded : undefined}
-          onClick={() => hasContent && toggleSection(node.id)}
-          data-testid={`toc-toggle-${node.id}`}
-        >
-          <span className="cr-toc-title-left">
-            <span className="cr-toc-chevron" aria-hidden="true">
-              {hasContent ? (isExpanded ? '▾' : '▸') : '·'}
+        <div className="cr-toc-section-row">
+          <button
+            type="button"
+            className="cr-toc-section-title cr-toc-section-toggle"
+            aria-expanded={hasContent ? isExpanded : undefined}
+            onClick={() => hasContent && toggleSection(node.id)}
+            data-testid={`toc-toggle-${node.id}`}
+          >
+            <span className="cr-toc-title-left">
+              <span className="cr-toc-chevron" aria-hidden="true">
+                {hasContent ? (isExpanded ? '▾' : '▸') : '·'}
+              </span>
+              {hasLiveChunk && (
+                <span className="cr-toc-live-dot" title="Contains currently live prayer" aria-hidden="true">
+                  ●
+                </span>
+              )}
+              <span>{node.titleEn}</span>
+              {isSkipped && (
+                <span className="cr-mini-tag cr-mini-skipped" title="Skipped during Next/Previous flow">
+                  Skipped
+                </span>
+              )}
+              {node.slotKey && node.isSelectedForSlot && (
+                <span className="cr-mini-tag cr-mini-seasonal">★ In Season</span>
+              )}
+              {isOutOfSeason && (
+                <span className="cr-mini-tag cr-mini-offseason" title="Skipped by Next/Previous for current season">
+                  Off-Season
+                </span>
+              )}
+              {countBadge && <span className="cr-toc-count">{countBadge}</span>}
             </span>
-            {hasLiveChunk && (
-              <span className="cr-toc-live-dot" title="Contains currently live prayer" aria-hidden="true">
-                ●
+            {node.titleAr && (
+              <span className="cr-toc-title-ar" dir="rtl">
+                {node.titleAr}
               </span>
             )}
-            <span>{node.titleEn}</span>
-            {node.slotKey && node.isSelectedForSlot && (
-              <span className="cr-mini-tag cr-mini-seasonal">★ In Season</span>
-            )}
-            {isOutOfSeason && (
-              <span className="cr-mini-tag cr-mini-offseason" title="Skipped by Next/Previous for current season">
-                Off-Season
-              </span>
-            )}
-            {countBadge && <span className="cr-toc-count">{countBadge}</span>}
-          </span>
-          {node.titleAr && (
-            <span className="cr-toc-title-ar" dir="rtl">
-              {node.titleAr}
-            </span>
-          )}
-        </button>
+          </button>
+          <button
+            type="button"
+            className={`cr-toc-skip-btn ${isSkipped ? 'is-skipped' : ''}`}
+            disabled={!canControl || busy || skipBusyId === node.id}
+            onClick={() => void handleToggleSectionSkip(node)}
+            title={isSkipped ? 'Include this section in Next/Previous flow again' : 'Skip this whole section in Next/Previous flow'}
+            data-testid={`toc-skip-${node.id}`}
+          >
+            {isSkipped ? 'Unskip' : 'Skip'}
+          </button>
+        </div>
 
         {isExpanded && visibleChunks.length > 0 && (
           <div className="cr-toc-chunks">

@@ -269,6 +269,16 @@ app.MapPost("/api/admin/live/prev", async (LiveBroadcastService live, Cancellati
     .RequireAuthorization("Admin")
     .AddEndpointFilter<ActiveControllerEndpointFilter>();
 
+app.MapPost("/api/admin/live/next-section", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.StepSectionAsync(+1, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
+app.MapPost("/api/admin/live/prev-section", async (LiveBroadcastService live, CancellationToken ct) =>
+    Results.Ok(await live.StepSectionAsync(-1, ct)))
+    .RequireAuthorization("Admin")
+    .AddEndpointFilter<ActiveControllerEndpointFilter>();
+
 app.MapPost("/api/admin/live/mode", async (SetModeRequest req, LiveBroadcastService live, CancellationToken ct) =>
     Results.Ok(await live.SetModeAsync(req.Mode, ct)))
     .RequireAuthorization("Admin")
@@ -622,6 +632,21 @@ app.MapPut("/api/admin/sections/{sectionId}/rule", async (
     await liveStateRepo.UpdateAsync(s => s, ct);
     await broadcast.BroadcastCurrentSnapshotAsync(ct);
     return Results.Ok(new { sectionId, liturgicalRuleJson = string.IsNullOrWhiteSpace(req.LiturgicalRuleJson) ? null : req.LiturgicalRuleJson.Trim() });
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/sections/{sectionId}/skip", async (
+    string sectionId,
+    SetSectionSkipRequest req,
+    LibraryRepository repo,
+    LiveStateRepository liveStateRepo,
+    LiveBroadcastService broadcast,
+    CancellationToken ct) =>
+{
+    var ok = await repo.SetSectionSkippedAsync(sectionId, req.IsSkipped, ct);
+    if (!ok) return Results.NotFound();
+    await liveStateRepo.UpdateAsync(s => s, ct);
+    await broadcast.BroadcastCurrentSnapshotAsync(ct);
+    return Results.Ok(new { sectionId, isSkipped = req.IsSkipped });
 }).RequireAuthorization("Admin");
 
 app.MapGet("/api/chunks/{chunkId}/resolved", async (

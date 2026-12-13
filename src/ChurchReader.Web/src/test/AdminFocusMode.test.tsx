@@ -66,6 +66,9 @@ const sampleLive: LiveStatePayload = {
   },
   prevChunkId: 'c-1',
   nextChunkId: 'c-3',
+  prevSectionFirstChunkId: 'sec-intro-1',
+  nextSectionFirstChunkId: 'sec-psalm50-1',
+  nextSectionTitleEn: 'Psalm 50',
   nextChunkPreview: {
     id: 'c-3',
     label: 'Thanksgiving 3',
@@ -135,5 +138,39 @@ describe('Admin Focus Mode (CR-34)', () => {
     fireEvent.click(screen.getByTestId('open-focus-mode-btn'));
     expect(screen.getByTestId('admin-workspace')).toHaveAttribute('data-view', 'focus');
     expect(screen.queryByTestId('toc-search-panel')).not.toBeInTheDocument();
+  });
+
+  it('supports 1-tap Skip Section and Prev Section buttons and Shift+Arrow shortcuts (CR-43)', async () => {
+    const nextSecSpy = vi.spyOn(adminApi, 'nextSection').mockResolvedValue(sampleLive);
+    const prevSecSpy = vi.spyOn(adminApi, 'prevSection').mockResolvedValue(sampleLive);
+
+    render(
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={activeAuth}
+          initialLiveState={sampleLive}
+          initialQuickPins={[]}
+          initialBooks={[]}
+          initialReadings={[]}
+          disableNetwork
+        />
+      </MemoryRouter>
+    );
+
+    const skipBtn = screen.getByTestId('nav-next-section-btn');
+    const prevSecBtn = screen.getByTestId('nav-prev-section-btn');
+    expect(skipBtn).toHaveAttribute('title', expect.stringContaining('Psalm 50'));
+
+    fireEvent.click(skipBtn);
+    await waitFor(() => expect(nextSecSpy).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(prevSecBtn);
+    await waitFor(() => expect(prevSecSpy).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true });
+    await waitFor(() => expect(nextSecSpy).toHaveBeenCalledTimes(2));
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
+    await waitFor(() => expect(prevSecSpy).toHaveBeenCalledTimes(2));
   });
 });
