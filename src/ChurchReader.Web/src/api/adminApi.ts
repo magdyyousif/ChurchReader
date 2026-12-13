@@ -345,6 +345,11 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ playlistId, jumpToStart })
     }),
+  startBookFlow: (bookId: string) =>
+    fetchJson<LiveStatePayload>('/api/admin/live/start-book', {
+      method: 'POST',
+      body: JSON.stringify({ bookId })
+    }),
 
   getEditableChunk: (chunkId: string) =>
     fetchJson<EditableChunkDto>(`/api/admin/chunks/${encodeURIComponent(chunkId)}`),

@@ -201,6 +201,7 @@ export function AdminFocusView({
             <span className="cr-eyebrow">
               {isStandby ? 'Tablets in Standby' : 'Live On Tablets'}
               {state?.activePlaylistName ? ` · 🎵 ${state.activePlaylistName}` : ''}
+              {state?.flowPosition && state?.flowTotal ? ` · Slide ${state.flowPosition} / ${state.flowTotal}` : ''}
             </span>
             {breadcrumb && <div className="cr-deck-breadcrumb">{breadcrumb}</div>}
           </div>

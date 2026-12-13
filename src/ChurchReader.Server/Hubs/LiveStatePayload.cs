@@ -45,7 +45,9 @@ public sealed record LiveStatePayload(
     bool ShowInstructions = false,
     string? SeasonOverride = null,
     string? DayOfWeekOverride = null,
-    IReadOnlyList<CrossRefLinkInfo>? CrossRefs = null);
+    IReadOnlyList<CrossRefLinkInfo>? CrossRefs = null,
+    int? FlowPosition = null,
+    int? FlowTotal = null);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);
@@ -59,6 +61,7 @@ public sealed record SetCalendarOverrideRequest(
     string? DayOfWeekOverride = null);
 public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
 public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToStart = true);
+public sealed record StartBookFlowRequest(string BookId);
 public sealed record SetSectionPinRequest(bool IsPinnedQuickJump);
 public sealed record SetSectionRuleRequest(string? LiturgicalRuleJson);
 public sealed record QuickPinItem(

@@ -122,6 +122,8 @@ export interface LiveStatePayload {
   seasonOverride?: string | null;
   dayOfWeekOverride?: string | null;
   crossRefs?: CrossRefLinkInfo[];
+  flowPosition?: number | null;
+  flowTotal?: number | null;
 }
 
 export interface ControlTransferEvent {

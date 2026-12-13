@@ -20,6 +20,7 @@ interface TocAndSearchPanelProps {
   canControl: boolean;
   busy: boolean;
   onSelectChunk: (chunkId: string) => void;
+  onStartBookFlow?: (bookId: string) => void;
   initialBooks?: BookSummary[];
   initialToc?: EvaluatedBookToc | null;
   initialReadings?: DailyReadingItem[];
@@ -89,6 +90,7 @@ export function TocAndSearchPanel({
   canControl,
   busy,
   onSelectChunk,
+  onStartBookFlow,
   initialBooks,
   initialToc,
   initialReadings,
@@ -411,6 +413,24 @@ export function TocAndSearchPanel({
               ))}
             </select>
           </label>
+
+          {selectedBookId && onStartBookFlow && (
+            <button
+              type="button"
+              className="cr-btn cr-btn-primary cr-btn-sm"
+              style={{ width: '100%', marginBottom: '0.5rem' }}
+              disabled={!canControl || busy}
+              onClick={() => onStartBookFlow(selectedBookId)}
+              data-testid="start-book-flow-btn"
+              title="Start at the beginning and step end-to-end through prayers matching today's Coptic date & day of week"
+            >
+              {selectedBookId === 'kiahk-psalmody' && toc?.liturgicalDay
+                ? `▶ Start Today's Psalmody (${toc.liturgicalDay.dayOfWeek} · ${toc.liturgicalDay.tune})`
+                : selectedBookId === 'synaxarium' && toc?.liturgicalDay
+                  ? `▶ Start Today's Synaxarium (${toc.liturgicalDay.copticDate.day} ${toc.liturgicalDay.copticDate.monthNameEn})`
+                  : '▶ Start End-to-End Flow (Today)'}
+            </button>
+          )}
 
           <div className="cr-toc-controls-row">
             <button
