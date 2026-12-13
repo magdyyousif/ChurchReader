@@ -49,11 +49,26 @@ export function LiveOperatingDeck({
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
     : '';
 
-  const crossRefIds = new Set<string>();
-  if (chunk?.crossRefSectionId) crossRefIds.add(chunk.crossRefSectionId);
-  for (const blk of chunk?.blocks ?? []) {
-    if (blk.crossRefSectionId) crossRefIds.add(blk.crossRefSectionId);
-  }
+  const crossRefLinks = (() => {
+    const resolvedById = new Map((state?.crossRefs ?? []).map((r) => [r.sectionId, r]));
+    const ids = new Set<string>();
+    if (chunk?.crossRefSectionId) ids.add(chunk.crossRefSectionId);
+    for (const blk of chunk?.blocks ?? []) {
+      if (blk.crossRefSectionId) ids.add(blk.crossRefSectionId);
+    }
+    for (const r of state?.crossRefs ?? []) {
+      ids.add(r.sectionId);
+    }
+    return [...ids].map((secId) => {
+      const info = resolvedById.get(secId);
+      const label = info
+        ? info.bookId !== state?.bookId
+          ? `${info.bookTitleEn} · ${info.sectionTitleEn}`
+          : info.sectionTitleEn
+        : `Linked Section (${secId})`;
+      return { sectionId: secId, label };
+    });
+  })();
 
   const handleSelectOverride = (token: ResolvedTokenInfo, optionId: string | null) => {
     onOverrideVariable(token.key, optionId);
@@ -169,18 +184,18 @@ export function LiveOperatingDeck({
             )}
 
             {/* Cross-Reference 1-Tap Jump Links */}
-            {crossRefIds.size > 0 && (
+            {crossRefLinks.length > 0 && (
               <div className="cr-cross-refs" data-testid="cross-refs-bar">
-                {[...crossRefIds].map((secId) => (
+                {crossRefLinks.map((link) => (
                   <button
-                    key={secId}
+                    key={link.sectionId}
                     type="button"
                     className="cr-btn cr-btn-crossref"
                     disabled={!canControl || busy}
-                    onClick={() => onJumpToSection(secId)}
-                    data-testid={`crossref-btn-${secId}`}
+                    onClick={() => onJumpToSection(link.sectionId)}
+                    data-testid={`crossref-btn-${link.sectionId}`}
                   >
-                    ↗ Jump to Linked Section ({secId})
+                    ↗ Jump to {link.label}
                   </button>
                 ))}
               </div>

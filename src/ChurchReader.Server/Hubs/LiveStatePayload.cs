@@ -4,6 +4,13 @@ namespace ChurchReader.Server.Hubs;
 
 public sealed record MultilingualTitle(string En, string? Cop, string? Ar);
 
+public sealed record CrossRefLinkInfo(
+    string SectionId,
+    string BookId,
+    string BookTitleEn,
+    string SectionTitleEn,
+    string? SectionTitleAr);
+
 public sealed record NextChunkPreview(
     string Id,
     string? Label,
@@ -37,7 +44,8 @@ public sealed record LiveStatePayload(
     bool ShowSilentPrayers = false,
     bool ShowInstructions = false,
     string? SeasonOverride = null,
-    string? DayOfWeekOverride = null);
+    string? DayOfWeekOverride = null,
+    IReadOnlyList<CrossRefLinkInfo>? CrossRefs = null);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);

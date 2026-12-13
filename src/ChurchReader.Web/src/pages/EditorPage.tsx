@@ -20,6 +20,21 @@ interface FlatChunkEntry {
   sectionTitleEn: string;
 }
 
+interface FlatSectionOption {
+  id: string;
+  label: string;
+}
+
+function flattenSections(nodes: TocSectionNode[], depth = 0): FlatSectionOption[] {
+  const out: FlatSectionOption[] = [];
+  for (const n of nodes) {
+    const indent = depth > 0 ? `${'— '.repeat(depth)}` : '';
+    out.push({ id: n.id, label: `${indent}${n.titleEn}` });
+    out.push(...flattenSections(n.children, depth + 1));
+  }
+  return out;
+}
+
 function flattenChunks(nodes: TocSectionNode[]): FlatChunkEntry[] {
   const out: FlatChunkEntry[] = [];
   const walk = (list: TocSectionNode[]) => {
@@ -90,6 +105,9 @@ export function EditorPage({
   const [quickSeasonId, setQuickSeasonId] = useState('');
   const [quickCopticMmDd, setQuickCopticMmDd] = useState('');
   const [quickAgriPeriod, setQuickAgriPeriod] = useState('');
+  const [linkTargetBookId, setLinkTargetBookId] = useState('');
+  const [linkTargetSections, setLinkTargetSections] = useState<FlatSectionOption[]>([]);
+  const [linkTargetSectionId, setLinkTargetSectionId] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -147,6 +165,52 @@ export function EditorPage({
       }
     });
   }, [disableNetwork, initialChunkList, selectedBookId]);
+
+  useEffect(() => {
+    if (disableNetwork || !linkTargetBookId) {
+      setLinkTargetSections([]);
+      setLinkTargetSectionId('');
+      return;
+    }
+    adminApi
+      .getBookToc(linkTargetBookId)
+      .then((toc) => {
+        const flat = flattenSections(toc.sections);
+        setLinkTargetSections(flat);
+        setLinkTargetSectionId(flat[0]?.id ?? '');
+      })
+      .catch(() => {
+        setLinkTargetSections([]);
+        setLinkTargetSectionId('');
+      });
+  }, [disableNetwork, linkTargetBookId]);
+
+  const handleAddCrossBookLink = () => {
+    if (!chunk || !linkTargetSectionId) return;
+    const book = books.find((b) => b.id === linkTargetBookId);
+    const sec = linkTargetSections.find((s) => s.id === linkTargetSectionId);
+    const displayLabel = sec
+      ? `${book?.titleEn ?? linkTargetBookId} — ${sec.label.replace(/^—\s*/, '')}`
+      : linkTargetSectionId;
+
+    if (!chunk.crossRefSectionId) {
+      setChunk({ ...chunk, crossRefSectionId: linkTargetSectionId });
+    } else {
+      setChunk({
+        ...chunk,
+        blocks: [
+          ...chunk.blocks,
+          {
+            type: 'cross_ref',
+            speaker: null,
+            en: `Link: ${displayLabel}`,
+            crossRefSectionId: linkTargetSectionId
+          }
+        ]
+      });
+    }
+    setStatusMsg(`Added cross-book link to "${displayLabel}" (click Save to persist).`);
+  };
 
   const loadChunk = async (chunkId: string) => {
     setBusy(true);
@@ -471,6 +535,58 @@ export function EditorPage({
                   />
                   Seasonal
                 </label>
+              </div>
+
+              <div className="cr-season-builder" data-testid="cross-book-link-builder">
+                <div className="cr-eyebrow">Cross-Book Jump Link Builder (Link to Another Book / Hour)</div>
+                <div className="cr-editor-meta-grid">
+                  <label className="cr-field">
+                    <span>Target Book</span>
+                    <select
+                      value={linkTargetBookId}
+                      onChange={(e) => setLinkTargetBookId(e.target.value)}
+                      data-testid="link-target-book-select"
+                    >
+                      <option value="">Choose a book…</option>
+                      {books.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.titleEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="cr-field">
+                    <span>Target Section</span>
+                    <select
+                      value={linkTargetSectionId}
+                      onChange={(e) => setLinkTargetSectionId(e.target.value)}
+                      disabled={!linkTargetBookId}
+                      data-testid="link-target-section-select"
+                    >
+                      {linkTargetBookId && (
+                        <option value={`book:${linkTargetBookId}`}>★ Today&apos;s Reading / Start of Book</option>
+                      )}
+                      {linkTargetSections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="cr-field" style={{ justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="cr-btn cr-btn-sm"
+                      disabled={!linkTargetSectionId}
+                      onClick={handleAddCrossBookLink}
+                      data-testid="add-cross-book-link-btn"
+                    >
+                      + Add Cross-Book Link
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="cr-season-builder" data-testid="season-rule-builder">

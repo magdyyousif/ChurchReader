@@ -18,6 +18,9 @@ interface AdminFocusViewProps {
   onTakeOver: () => void;
   onOpenFullView: () => void;
   onSelectDayOfWeek?: (dayOfWeek: string | null) => void;
+  jumpBackCount?: number;
+  onReturn?: () => void;
+  onJumpToSection?: (sectionId: string) => void;
 }
 
 const FOCUS_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -35,7 +38,10 @@ export function AdminFocusView({
   onNext,
   onTakeOver,
   onOpenFullView,
-  onSelectDayOfWeek
+  onSelectDayOfWeek,
+  jumpBackCount = 0,
+  onReturn,
+  onJumpToSection
 }: AdminFocusViewProps) {
   const isActive = auth.isActiveController;
   const isStandby = state?.mode === 'Standby';
@@ -48,6 +54,27 @@ export function AdminFocusView({
     ? `${state.liturgicalDay.dayOfWeek} · ${state.liturgicalDay.copticDate.day} ${state.liturgicalDay.copticDate.monthNameEn} · ${state.liturgicalDay.specialDayName || state.liturgicalDay.primarySeason}`
     : null;
   const showQuickDow = Boolean(onSelectDayOfWeek) && (state?.bookId === 'kiahk-psalmody' || Boolean(state?.dayOfWeekOverride));
+
+  const crossRefLinks = (() => {
+    const resolvedById = new Map((state?.crossRefs ?? []).map((r) => [r.sectionId, r]));
+    const ids = new Set<string>();
+    if (chunk?.crossRefSectionId) ids.add(chunk.crossRefSectionId);
+    for (const blk of chunk?.blocks ?? []) {
+      if (blk.crossRefSectionId) ids.add(blk.crossRefSectionId);
+    }
+    for (const r of state?.crossRefs ?? []) {
+      ids.add(r.sectionId);
+    }
+    return [...ids].map((secId) => {
+      const info = resolvedById.get(secId);
+      const label = info
+        ? info.bookId !== state?.bookId
+          ? `${info.bookTitleEn} · ${info.sectionTitleEn}`
+          : info.sectionTitleEn
+        : secId;
+      return { sectionId: secId, label };
+    });
+  })();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,6 +129,17 @@ export function AdminFocusView({
         </div>
 
         <div className="cr-focus-header-right">
+          {jumpBackCount > 0 && onReturn && (
+            <button
+              type="button"
+              className="cr-btn cr-btn-sm cr-btn-return"
+              disabled={!canControl || busy}
+              onClick={onReturn}
+              data-testid="focus-return-btn"
+            >
+              ↩ Return ({jumpBackCount})
+            </button>
+          )}
           {showQuickDow && onSelectDayOfWeek && (
             <select
               className="cr-season-select"
@@ -184,6 +222,23 @@ export function AdminFocusView({
             <p className="cr-muted">
               No prayer selected yet. Tap <strong>Full View</strong> to choose a book, playlist, or section.
             </p>
+          )}
+
+          {crossRefLinks.length > 0 && onJumpToSection && (
+            <div className="cr-cross-refs" data-testid="focus-cross-refs-bar">
+              {crossRefLinks.map((link) => (
+                <button
+                  key={link.sectionId}
+                  type="button"
+                  className="cr-btn cr-btn-crossref"
+                  disabled={!canControl || busy}
+                  onClick={() => onJumpToSection(link.sectionId)}
+                  data-testid={`focus-crossref-btn-${link.sectionId}`}
+                >
+                  ↗ {link.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 

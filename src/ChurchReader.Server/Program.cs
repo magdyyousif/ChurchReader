@@ -238,24 +238,13 @@ app.MapGet("/api/pins", async (LiveBroadcastService live, CancellationToken ct) 
 
 app.MapGet("/api/sections/{sectionId}/first-chunk", async (
     string sectionId,
-    LibraryRepository repo,
-    LiveStateRepository liveStateRepo,
     LiveBroadcastService live,
-    LiturgicalRuleEvaluator ruleEvaluator,
     CancellationToken ct) =>
 {
-    var chunks = await repo.GetChunksBySectionAsync(sectionId, ct);
-    var state = await liveStateRepo.GetAsync(ct);
-    var day = live.ResolveActiveDay(state);
-    var first = chunks.FirstOrDefault(c =>
-                    ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day).Matches &&
-                    (state.ShowSilentPrayers || !c.IsInaudible) &&
-                    (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
-                ?? chunks.FirstOrDefault(c =>
-                    (state.ShowSilentPrayers || !c.IsInaudible) &&
-                    (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
-                ?? chunks.FirstOrDefault();
-    return first is null ? Results.NotFound() : Results.Ok(new { sectionId, chunkId = first.Id, label = first.Label });
+    var resolved = await live.ResolveFirstChunkInSectionAsync(sectionId, ct);
+    return resolved is null
+        ? Results.NotFound()
+        : Results.Ok(new { sectionId = resolved.Value.SectionId, chunkId = resolved.Value.ChunkId, label = resolved.Value.Label });
 });
 
 app.MapPost("/api/admin/live/navigate", async (NavigateRequest req, LiveBroadcastService live, CancellationToken ct) =>

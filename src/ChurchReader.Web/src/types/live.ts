@@ -87,6 +87,14 @@ export interface NextChunkPreview {
   firstLineAr?: string | null;
 }
 
+export interface CrossRefLinkInfo {
+  sectionId: string;
+  bookId: string;
+  bookTitleEn: string;
+  sectionTitleEn: string;
+  sectionTitleAr?: string | null;
+}
+
 export interface LiveStatePayload {
   revision: number;
   mode: 'Reading' | 'Standby' | string;
@@ -113,6 +121,7 @@ export interface LiveStatePayload {
   showInstructions?: boolean;
   seasonOverride?: string | null;
   dayOfWeekOverride?: string | null;
+  crossRefs?: CrossRefLinkInfo[];
 }
 
 export interface ControlTransferEvent {
