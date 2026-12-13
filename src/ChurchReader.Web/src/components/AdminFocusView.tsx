@@ -17,7 +17,10 @@ interface AdminFocusViewProps {
   onNext: () => void;
   onTakeOver: () => void;
   onOpenFullView: () => void;
+  onSelectDayOfWeek?: (dayOfWeek: string | null) => void;
 }
+
+const FOCUS_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function AdminFocusView({
   auth,
@@ -31,7 +34,8 @@ export function AdminFocusView({
   onPrev,
   onNext,
   onTakeOver,
-  onOpenFullView
+  onOpenFullView,
+  onSelectDayOfWeek
 }: AdminFocusViewProps) {
   const isActive = auth.isActiveController;
   const isStandby = state?.mode === 'Standby';
@@ -41,8 +45,9 @@ export function AdminFocusView({
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
     : '';
   const seasonLabel = state?.liturgicalDay
-    ? `${state.liturgicalDay.copticDate.day} ${state.liturgicalDay.copticDate.monthNameEn} · ${state.liturgicalDay.specialDayName || state.liturgicalDay.primarySeason}`
+    ? `${state.liturgicalDay.dayOfWeek} · ${state.liturgicalDay.copticDate.day} ${state.liturgicalDay.copticDate.monthNameEn} · ${state.liturgicalDay.specialDayName || state.liturgicalDay.primarySeason}`
     : null;
+  const showQuickDow = Boolean(onSelectDayOfWeek) && (state?.bookId === 'kiahk-psalmody' || Boolean(state?.dayOfWeekOverride));
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -97,6 +102,23 @@ export function AdminFocusView({
         </div>
 
         <div className="cr-focus-header-right">
+          {showQuickDow && onSelectDayOfWeek && (
+            <select
+              className="cr-season-select"
+              value={state?.dayOfWeekOverride ?? ''}
+              disabled={!canControl || busy}
+              onChange={(e) => onSelectDayOfWeek(e.target.value || null)}
+              aria-label="Day of Week"
+              data-testid="focus-dow-select"
+            >
+              <option value="">Day: Auto ({state?.liturgicalDay.dayOfWeek})</option>
+              {FOCUS_DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          )}
           {!isActive && (
             <button
               type="button"

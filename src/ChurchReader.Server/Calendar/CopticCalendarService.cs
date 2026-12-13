@@ -282,6 +282,29 @@ public sealed class CopticCalendarService
         };
     }
 
+    public LiturgicalDayInfo ApplyDayOfWeekOverride(LiturgicalDayInfo day, string? dayOfWeekOverride)
+    {
+        if (string.IsNullOrWhiteSpace(dayOfWeekOverride))
+        {
+            return day;
+        }
+
+        if (!Enum.TryParse<DayOfWeek>(dayOfWeekOverride.Trim(), ignoreCase: true, out var dow))
+        {
+            return day;
+        }
+
+        var tune = dow is DayOfWeek.Sunday or DayOfWeek.Monday or DayOfWeek.Tuesday
+            ? "Adam"
+            : "Watos";
+
+        return day with
+        {
+            DayOfWeek = dow,
+            Tune = tune
+        };
+    }
+
     public static string GetAgriculturalPeriod(int month, int day)
     {
         // 10 Babah (02-10) – 10 Touba (05-10): Seeds and Herbs

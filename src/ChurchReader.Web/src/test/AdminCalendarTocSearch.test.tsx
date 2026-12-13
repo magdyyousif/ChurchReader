@@ -219,14 +219,18 @@ describe('Admin Coptic Calendar Bar, Ordered TOC & Search', () => {
     fireEvent.click(screen.getByTestId('today-reading-kat-04-29'));
     await waitFor(() => expect(navSpy).toHaveBeenCalledWith('kat-04-29-01'));
 
+    // Select a Day of Week override directly from the Day dropdown
+    fireEvent.change(screen.getByTestId('dow-override-select'), { target: { value: 'Wednesday' } });
+    await waitFor(() => expect(calSpy).toHaveBeenCalledWith('1741-04-29', false, null, 'Wednesday'));
+
     // Select a Church Season override directly from the Season dropdown
     fireEvent.change(screen.getByTestId('season-override-select'), { target: { value: 'GreatLent' } });
-    await waitFor(() => expect(calSpy).toHaveBeenCalledWith('1741-04-29', false, 'GreatLent'));
+    await waitFor(() => expect(calSpy).toHaveBeenCalledWith('1741-04-29', false, 'GreatLent', null));
 
     // Open calendar modal and pick 11 Touba preset
     fireEvent.click(screen.getByTestId('open-calendar-modal-btn'));
     fireEvent.click(screen.getByTestId('preset-1741-05-11'));
-    await waitFor(() => expect(calSpy).toHaveBeenCalledWith('1741-05-11', false, null));
+    await waitFor(() => expect(calSpy).toHaveBeenCalledWith('1741-05-11', false, null, null));
   });
 
   it('performs instant multilingual search and jumps to selected hit', async () => {

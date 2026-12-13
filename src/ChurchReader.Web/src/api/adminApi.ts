@@ -262,14 +262,16 @@ export const adminApi = {
   setCalendarOverride: (
     copticDateOverride: string | null,
     useVespersNextDay: boolean,
-    seasonOverride?: string | null
+    seasonOverride?: string | null,
+    dayOfWeekOverride?: string | null
   ) =>
     fetchJson<LiveStatePayload>('/api/admin/live/calendar', {
       method: 'POST',
       body: JSON.stringify({
         copticDateOverride,
         useVespersNextDay,
-        seasonOverride: seasonOverride ?? null
+        seasonOverride: seasonOverride ?? null,
+        dayOfWeekOverride: dayOfWeekOverride ?? null
       })
     }),
   getSeasons: () => fetchJson<SeasonCatalogResponse>('/api/calendar/seasons'),
@@ -282,20 +284,32 @@ export const adminApi = {
   getBooks: () => fetchJson<BookSummary[]>('/api/books'),
   getBookToc: (
     bookId: string,
-    params?: { copticDate?: string | null; vespers?: boolean; seasonOverride?: string | null }
+    params?: {
+      copticDate?: string | null;
+      vespers?: boolean;
+      seasonOverride?: string | null;
+      dayOfWeekOverride?: string | null;
+    }
   ) => {
     const qs = new URLSearchParams();
     if (params?.copticDate) qs.set('copticDate', params.copticDate);
     if (params?.vespers) qs.set('vespers', 'true');
     if (params?.seasonOverride) qs.set('seasonOverride', params.seasonOverride);
+    if (params?.dayOfWeekOverride) qs.set('dayOfWeekOverride', params.dayOfWeekOverride);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return fetchJson<EvaluatedBookToc>(`/api/books/${encodeURIComponent(bookId)}/toc${suffix}`);
   },
-  getTodayReadings: (params?: { copticDate?: string | null; vespers?: boolean; seasonOverride?: string | null }) => {
+  getTodayReadings: (params?: {
+    copticDate?: string | null;
+    vespers?: boolean;
+    seasonOverride?: string | null;
+    dayOfWeekOverride?: string | null;
+  }) => {
     const qs = new URLSearchParams();
     if (params?.copticDate) qs.set('copticDate', params.copticDate);
     if (params?.vespers) qs.set('vespers', 'true');
     if (params?.seasonOverride) qs.set('seasonOverride', params.seasonOverride);
+    if (params?.dayOfWeekOverride) qs.set('dayOfWeekOverride', params.dayOfWeekOverride);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return fetchJson<{ liturgicalDay: LiturgicalDayInfo; readings: DailyReadingItem[] }>(
       `/api/calendar/today-readings${suffix}`
