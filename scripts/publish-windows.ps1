@@ -99,6 +99,14 @@ import sqlite3, sys
 src = sqlite3.connect(sys.argv[1])
 dst = sqlite3.connect(sys.argv[2])
 src.backup(dst)
+# Reset transient live-session overrides so the packaged Mini PC starts on today's real Coptic date
+cols = {r[1] for r in dst.execute('PRAGMA table_info(LiveState)').fetchall()}
+sets = ['CopticDateOverride = NULL', 'UseVespersNextDay = 0', 'VariableOverridesJson = NULL', 'ActiveControllerId = NULL', 'ActiveControllerName = NULL']
+if 'SeasonOverride' in cols:
+    sets.append('SeasonOverride = NULL')
+if 'DayOfWeekOverride' in cols:
+    sets.append('DayOfWeekOverride = NULL')
+dst.execute(f"UPDATE LiveState SET {', '.join(sets)} WHERE SingletonId = 1;")
 dst.execute('PRAGMA journal_mode=DELETE;')
 dst.commit()
 books = dst.execute('SELECT COUNT(*) FROM Book').fetchone()[0]
