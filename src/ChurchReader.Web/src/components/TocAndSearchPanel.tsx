@@ -14,6 +14,7 @@ interface TocAndSearchPanelProps {
   activeChunkId?: string | null;
   copticDateOverride?: string | null;
   seasonOverride?: string | null;
+  dayOfWeekOverride?: string | null;
   useVespersNextDay: boolean;
   showInstructions?: boolean;
   canControl: boolean;
@@ -82,6 +83,7 @@ export function TocAndSearchPanel({
   activeChunkId,
   copticDateOverride,
   seasonOverride,
+  dayOfWeekOverride,
   useVespersNextDay,
   showInstructions = false,
   canControl,
@@ -126,6 +128,7 @@ export function TocAndSearchPanel({
       initialToc.book.id === selectedBookId &&
       !copticDateOverride &&
       !seasonOverride &&
+      !dayOfWeekOverride &&
       !useVespersNextDay
     ) {
       return;
@@ -134,11 +137,12 @@ export function TocAndSearchPanel({
       .getBookToc(selectedBookId, {
         copticDate: copticDateOverride ?? undefined,
         vespers: useVespersNextDay,
-        seasonOverride: seasonOverride ?? undefined
+        seasonOverride: seasonOverride ?? undefined,
+        dayOfWeekOverride: dayOfWeekOverride ?? undefined
       })
       .then(setToc)
       .catch(() => {});
-  }, [disableNetwork, selectedBookId, copticDateOverride, seasonOverride, useVespersNextDay, initialToc]);
+  }, [disableNetwork, selectedBookId, copticDateOverride, seasonOverride, dayOfWeekOverride, useVespersNextDay, initialToc]);
 
   // Load Today's Readings whenever active Coptic date/season changes
   useEffect(() => {
@@ -147,11 +151,12 @@ export function TocAndSearchPanel({
       .getTodayReadings({
         copticDate: copticDateOverride ?? undefined,
         vespers: useVespersNextDay,
-        seasonOverride: seasonOverride ?? undefined
+        seasonOverride: seasonOverride ?? undefined,
+        dayOfWeekOverride: dayOfWeekOverride ?? undefined
       })
       .then((res) => setReadings(res.readings))
       .catch(() => {});
-  }, [disableNetwork, copticDateOverride, seasonOverride, useVespersNextDay, initialReadings]);
+  }, [disableNetwork, copticDateOverride, seasonOverride, dayOfWeekOverride, useVespersNextDay, initialReadings]);
 
   // Debounced live multilingual search
   useEffect(() => {

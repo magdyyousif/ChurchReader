@@ -112,6 +112,7 @@ export interface LiveStatePayload {
   showSilentPrayers?: boolean;
   showInstructions?: boolean;
   seasonOverride?: string | null;
+  dayOfWeekOverride?: string | null;
 }
 
 export interface ControlTransferEvent {

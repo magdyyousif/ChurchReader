@@ -102,4 +102,5 @@ public sealed record LiveStateRecord(
     string UpdatedAt,
     bool ShowSilentPrayers = false,
     bool ShowInstructions = false,
-    string? SeasonOverride = null);
+    string? SeasonOverride = null,
+    string? DayOfWeekOverride = null);

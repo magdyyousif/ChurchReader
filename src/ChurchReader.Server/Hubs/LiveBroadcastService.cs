@@ -135,7 +135,8 @@ public sealed class LiveBroadcastService
             UpdatedAt: state.UpdatedAt,
             ShowSilentPrayers: state.ShowSilentPrayers,
             ShowInstructions: state.ShowInstructions,
-            SeasonOverride: state.SeasonOverride);
+            SeasonOverride: state.SeasonOverride,
+            DayOfWeekOverride: state.DayOfWeekOverride);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -203,6 +204,7 @@ public sealed class LiveBroadcastService
         string? copticDateOverride,
         bool useVespersNextDay,
         string? seasonOverride = null,
+        string? dayOfWeekOverride = null,
         CancellationToken ct = default)
     {
         string? validatedDate = null;
@@ -226,11 +228,22 @@ public sealed class LiveBroadcastService
             validatedSeason = def.Id;
         }
 
+        string? validatedDow = null;
+        if (!string.IsNullOrWhiteSpace(dayOfWeekOverride))
+        {
+            if (!Enum.TryParse<DayOfWeek>(dayOfWeekOverride.Trim(), ignoreCase: true, out var parsedDow))
+            {
+                throw new ArgumentException($"Invalid dayOfWeekOverride '{dayOfWeekOverride}'. Expected Sunday through Saturday.");
+            }
+            validatedDow = parsedDow.ToString();
+        }
+
         await _liveStateRepo.UpdateAsync(s => s with
         {
             CopticDateOverride = validatedDate,
             UseVespersNextDay = useVespersNextDay,
-            SeasonOverride = validatedSeason
+            SeasonOverride = validatedSeason,
+            DayOfWeekOverride = validatedDow
         }, ct);
 
         return await BroadcastCurrentSnapshotAsync(ct);
@@ -333,7 +346,8 @@ public sealed class LiveBroadcastService
             day = _calendar.GetLiturgicalDay(DateOnly.FromDateTime(DateTime.Now), state.UseVespersNextDay);
         }
 
-        return _calendar.ApplySeasonOverride(day, state.SeasonOverride);
+        var withSeason = _calendar.ApplySeasonOverride(day, state.SeasonOverride);
+        return _calendar.ApplyDayOfWeekOverride(withSeason, state.DayOfWeekOverride);
     }
 
     private async Task HandleControlTransferredAsync(ControlTransferEvent ev)

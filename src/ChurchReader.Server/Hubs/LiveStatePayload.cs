@@ -36,14 +36,19 @@ public sealed record LiveStatePayload(
     string UpdatedAt,
     bool ShowSilentPrayers = false,
     bool ShowInstructions = false,
-    string? SeasonOverride = null);
+    string? SeasonOverride = null,
+    string? DayOfWeekOverride = null);
 
 public sealed record NavigateRequest(string ChunkId);
 public sealed record SetModeRequest(string Mode);
 public sealed record SetThemeRequest(string Theme);
 public sealed record SetSilentPrayersRequest(bool ShowSilentPrayers);
 public sealed record SetInstructionsRequest(bool ShowInstructions);
-public sealed record SetCalendarOverrideRequest(string? CopticDateOverride, bool UseVespersNextDay, string? SeasonOverride = null);
+public sealed record SetCalendarOverrideRequest(
+    string? CopticDateOverride,
+    bool UseVespersNextDay,
+    string? SeasonOverride = null,
+    string? DayOfWeekOverride = null);
 public sealed record SetVariableOverridesRequest(Dictionary<string, string>? Overrides);
 public sealed record SetActivePlaylistRequest(string? PlaylistId, bool JumpToStart = true);
 public sealed record SetSectionPinRequest(bool IsPinnedQuickJump);

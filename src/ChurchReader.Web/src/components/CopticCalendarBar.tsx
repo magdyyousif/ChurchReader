@@ -57,10 +57,21 @@ const AGRI_LABELS: Record<string, string> = {
   WatersOfRivers: 'Waters of the Rivers'
 };
 
+const DAYS_OF_WEEK: { id: string; label: string }[] = [
+  { id: 'Sunday', label: 'Sunday (Adam)' },
+  { id: 'Monday', label: 'Monday (Adam)' },
+  { id: 'Tuesday', label: 'Tuesday (Adam)' },
+  { id: 'Wednesday', label: 'Wednesday (Watos)' },
+  { id: 'Thursday', label: 'Thursday (Watos)' },
+  { id: 'Friday', label: 'Friday (Watos)' },
+  { id: 'Saturday', label: 'Saturday (Watos)' }
+];
+
 interface CopticCalendarBarProps {
   liturgicalDay?: LiturgicalDayInfo | null;
   copticDateOverride?: string | null;
   seasonOverride?: string | null;
+  dayOfWeekOverride?: string | null;
   useVespersNextDay: boolean;
   canControl: boolean;
   busy: boolean;
@@ -68,7 +79,8 @@ interface CopticCalendarBarProps {
   onUpdateCalendar: (
     copticDateOverride: string | null,
     useVespersNextDay: boolean,
-    seasonOverride?: string | null
+    seasonOverride?: string | null,
+    dayOfWeekOverride?: string | null
   ) => void;
 }
 
@@ -76,6 +88,7 @@ export function CopticCalendarBar({
   liturgicalDay,
   copticDateOverride,
   seasonOverride,
+  dayOfWeekOverride,
   useVespersNextDay,
   canControl,
   busy,
@@ -102,7 +115,8 @@ export function CopticCalendarBar({
 
   const isDateOverridden = Boolean(copticDateOverride);
   const isSeasonOverridden = Boolean(seasonOverride);
-  const isOverridden = isDateOverridden || isSeasonOverridden;
+  const isDowOverridden = Boolean(dayOfWeekOverride);
+  const isOverridden = isDateOverridden || isSeasonOverridden || isDowOverridden;
 
   const openModal = () => {
     setCustomYear(liturgicalDay.copticDate.year);
@@ -116,7 +130,7 @@ export function CopticCalendarBar({
     const maxDay = customMonth === 13 ? 6 : 30;
     const clampedDay = Math.min(maxDay, Math.max(1, customDay));
     const iso = `${String(customYear).padStart(4, '0')}-${String(customMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
-    onUpdateCalendar(iso, false, null);
+    onUpdateCalendar(iso, false, null, null);
     setModalOpen(false);
   };
 
@@ -132,18 +146,40 @@ export function CopticCalendarBar({
         <span className="cr-cal-pill cr-cal-season" data-testid="coptic-season-badge">
           {liturgicalDay.specialDayName || liturgicalDay.primarySeason}
         </span>
-        <span className="cr-cal-pill">{liturgicalDay.tune} Tune</span>
+        <span className="cr-cal-pill">{liturgicalDay.dayOfWeek} · {liturgicalDay.tune} Tune</span>
         <span className="cr-cal-pill">
           {AGRI_LABELS[liturgicalDay.agriculturalPeriod] ?? liturgicalDay.agriculturalPeriod}
         </span>
         {isOverridden && (
           <span className="cr-cal-pill cr-cal-override-pill" data-testid="coptic-override-pill">
-            {isSeasonOverridden ? 'Season Override' : 'Override Active'}
+            {isDowOverridden ? `Day: ${dayOfWeekOverride}` : isSeasonOverridden ? 'Season Override' : 'Override Active'}
           </span>
         )}
       </div>
 
       <div className="cr-calendar-actions">
+        <label className="cr-season-select-wrap" title="Filter day-of-week prayers (e.g. Kiahk Psalmody) and Adam/Watos tune">
+          <span className="cr-sr-only">Day of Week</span>
+          <select
+            className="cr-season-select"
+            value={dayOfWeekOverride ?? ''}
+            disabled={!canControl || busy}
+            onChange={(e) => {
+              const val = e.target.value || null;
+              onUpdateCalendar(copticDateOverride ?? null, useVespersNextDay, seasonOverride ?? null, val);
+            }}
+            data-testid="dow-override-select"
+            aria-label="Day of Week"
+          >
+            <option value="">Day: Auto ({liturgicalDay.dayOfWeek})</option>
+            {DAYS_OF_WEEK.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="cr-season-select-wrap" title="Filter seasonal prayers and Next/Previous flow by Church Season">
           <span className="cr-sr-only">Church Season</span>
           <select
@@ -152,7 +188,7 @@ export function CopticCalendarBar({
             disabled={!canControl || busy}
             onChange={(e) => {
               const val = e.target.value || null;
-              onUpdateCalendar(copticDateOverride ?? null, useVespersNextDay, val);
+              onUpdateCalendar(copticDateOverride ?? null, useVespersNextDay, val, dayOfWeekOverride ?? null);
             }}
             data-testid="season-override-select"
             aria-label="Church Season"
@@ -170,7 +206,7 @@ export function CopticCalendarBar({
           type="button"
           className={`cr-btn cr-btn-sm ${useVespersNextDay ? 'cr-btn-primary' : ''}`}
           disabled={!canControl || busy || isDateOverridden}
-          onClick={() => onUpdateCalendar(null, !useVespersNextDay, seasonOverride ?? null)}
+          onClick={() => onUpdateCalendar(null, !useVespersNextDay, seasonOverride ?? null, dayOfWeekOverride ?? null)}
           title="Shift liturgical day forward by +1 day for evening Vespers"
           data-testid="vespers-toggle-btn"
         >
@@ -192,7 +228,7 @@ export function CopticCalendarBar({
             type="button"
             className="cr-btn cr-btn-sm cr-btn-ghost"
             disabled={!canControl || busy}
-            onClick={() => onUpdateCalendar(null, false, null)}
+            onClick={() => onUpdateCalendar(null, false, null, null)}
             data-testid="reset-calendar-btn"
           >
             Reset to Today
@@ -221,7 +257,7 @@ export function CopticCalendarBar({
                   type="button"
                   className="cr-btn cr-btn-sm"
                   onClick={() => {
-                    onUpdateCalendar(preset.copticIso, false, null);
+                    onUpdateCalendar(preset.copticIso, false, null, null);
                     setModalOpen(false);
                   }}
                   data-testid={`preset-${preset.copticIso ?? 'auto'}`}

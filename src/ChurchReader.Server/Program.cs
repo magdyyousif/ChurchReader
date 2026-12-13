@@ -295,7 +295,12 @@ app.MapPost("/api/admin/live/calendar", async (SetCalendarOverrideRequest req, L
 {
     try
     {
-        return Results.Ok(await live.SetCalendarOverrideAsync(req.CopticDateOverride, req.UseVespersNextDay, req.SeasonOverride, ct));
+        return Results.Ok(await live.SetCalendarOverrideAsync(
+            req.CopticDateOverride,
+            req.UseVespersNextDay,
+            req.SeasonOverride,
+            req.DayOfWeekOverride,
+            ct));
     }
     catch (ArgumentException ex)
     {
@@ -444,9 +449,9 @@ app.MapGet("/api/calendar/seasons", () => Results.Ok(new
     agriculturalPeriods = CopticSeasonCatalog.AgriculturalPeriods
 }));
 
-app.MapGet("/api/calendar/day", (string? date, string? copticDate, bool? vespers, string? seasonOverride, CopticCalendarService cal) =>
+app.MapGet("/api/calendar/day", (string? date, string? copticDate, bool? vespers, string? seasonOverride, string? dayOfWeekOverride, CopticCalendarService cal) =>
 {
-    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride);
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
     return day is null
         ? Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD (e.g. 1743-04-29)." })
         : Results.Ok(day);
@@ -458,12 +463,13 @@ app.MapGet("/api/books/{bookId}/toc", async (
     string? copticDate,
     bool? vespers,
     string? seasonOverride,
+    string? dayOfWeekOverride,
     string? serviceType,
     CopticCalendarService cal,
     TocService tocService,
     CancellationToken ct) =>
 {
-    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride);
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
     if (day is null)
     {
         return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
@@ -478,11 +484,12 @@ app.MapGet("/api/calendar/today-readings", async (
     string? copticDate,
     bool? vespers,
     string? seasonOverride,
+    string? dayOfWeekOverride,
     CopticCalendarService cal,
     TocService tocService,
     CancellationToken ct) =>
 {
-    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride);
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
     if (day is null)
     {
         return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
@@ -497,11 +504,12 @@ app.MapGet("/api/variables", async (
     string? copticDate,
     bool? vespers,
     string? seasonOverride,
+    string? dayOfWeekOverride,
     CopticCalendarService cal,
     LiturgicalVariableResolver resolver,
     CancellationToken ct) =>
 {
-    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride);
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
     if (day is null)
     {
         return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
@@ -576,12 +584,13 @@ app.MapGet("/api/chunks/{chunkId}/resolved", async (
     string? copticDate,
     bool? vespers,
     string? seasonOverride,
+    string? dayOfWeekOverride,
     LibraryRepository library,
     CopticCalendarService cal,
     LiturgicalVariableResolver resolver,
     CancellationToken ct) =>
 {
-    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride);
+    var day = ResolveLiturgicalDay(cal, date, copticDate, vespers, seasonOverride, dayOfWeekOverride);
     if (day is null)
     {
         return Results.BadRequest(new { error = "Invalid copticDate format. Expected YYYY-MM-DD." });
@@ -612,7 +621,8 @@ static LiturgicalDayInfo? ResolveLiturgicalDay(
     string? date,
     string? copticDate,
     bool? vespers,
-    string? seasonOverride = null)
+    string? seasonOverride = null,
+    string? dayOfWeekOverride = null)
 {
     LiturgicalDayInfo? day;
     if (!string.IsNullOrWhiteSpace(copticDate))
@@ -630,7 +640,9 @@ static LiturgicalDayInfo? ResolveLiturgicalDay(
         day = cal.GetLiturgicalDay(targetDate, vespers ?? false);
     }
 
-    return day is null ? null : cal.ApplySeasonOverride(day, seasonOverride);
+    if (day is null) return null;
+    var withSeason = cal.ApplySeasonOverride(day, seasonOverride);
+    return cal.ApplyDayOfWeekOverride(withSeason, dayOfWeekOverride);
 }
 
 public partial class Program;

@@ -43,7 +43,8 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
                 UpdatedAt = $updatedAt,
                 ShowSilentPrayers = $showSilentPrayers,
                 ShowInstructions = $showInstructions,
-                SeasonOverride = $seasonOverride
+                SeasonOverride = $seasonOverride,
+                DayOfWeekOverride = $dayOfWeekOverride
             WHERE SingletonId = 1;
             """;
         cmd.Parameters.AddWithValue("$activeChunkId", (object?)next.ActiveChunkId ?? DBNull.Value);
@@ -60,6 +61,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
         cmd.Parameters.AddWithValue("$showSilentPrayers", next.ShowSilentPrayers ? 1 : 0);
         cmd.Parameters.AddWithValue("$showInstructions", next.ShowInstructions ? 1 : 0);
         cmd.Parameters.AddWithValue("$seasonOverride", (object?)next.SeasonOverride ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$dayOfWeekOverride", (object?)next.DayOfWeekOverride ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
 
         await tx.CommitAsync(ct);
@@ -77,7 +79,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
             SELECT ActiveChunkId, ActivePlaylistId, Mode, Theme, CopticDateOverride,
                    UseVespersNextDay, VariableOverridesJson, ActiveControllerId,
                    ActiveControllerName, Revision, UpdatedAt, ShowSilentPrayers, ShowInstructions,
-                   SeasonOverride
+                   SeasonOverride, DayOfWeekOverride
             FROM LiveState
             WHERE SingletonId = 1;
             """;
@@ -101,6 +103,7 @@ public sealed class LiveStateRepository(ISqliteConnectionFactory connectionFacto
             UpdatedAt: reader.GetString(10),
             ShowSilentPrayers: reader.GetInt32(11) != 0,
             ShowInstructions: reader.GetInt32(12) != 0,
-            SeasonOverride: reader.IsDBNull(13) ? null : reader.GetString(13));
+            SeasonOverride: reader.IsDBNull(13) ? null : reader.GetString(13),
+            DayOfWeekOverride: reader.IsDBNull(14) ? null : reader.GetString(14));
     }
 }
