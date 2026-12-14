@@ -29,7 +29,9 @@ public sealed record SectionPackageDto(
     string? LiturgicalRuleJson,
     bool IsPinnedQuickJump,
     string? SourcePageRange,
-    IReadOnlyList<ChunkPackageDto> Chunks);
+    IReadOnlyList<ChunkPackageDto> Chunks,
+    string? CommentaryEn = null,
+    string? CommentaryAr = null);
 
 public sealed record ChunkPackageDto(
     string Id,

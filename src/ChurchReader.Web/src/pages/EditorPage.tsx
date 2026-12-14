@@ -108,6 +108,9 @@ export function EditorPage({
   const [linkTargetBookId, setLinkTargetBookId] = useState('');
   const [linkTargetSections, setLinkTargetSections] = useState<FlatSectionOption[]>([]);
   const [linkTargetSectionId, setLinkTargetSectionId] = useState('');
+  const [sectionCommentaryTitle, setSectionCommentaryTitle] = useState('');
+  const [sectionCommentaryEn, setSectionCommentaryEn] = useState('');
+  const [sectionCommentaryAr, setSectionCommentaryAr] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -184,6 +187,53 @@ export function EditorPage({
         setLinkTargetSectionId('');
       });
   }, [disableNetwork, linkTargetBookId]);
+
+  useEffect(() => {
+    if (disableNetwork || !chunk?.sectionId) {
+      return;
+    }
+    let cancelled = false;
+    adminApi
+      .getSectionCommentary(chunk.sectionId)
+      .then((res) => {
+        if (cancelled) return;
+        setSectionCommentaryTitle(res.titleEn || chunk.sectionId);
+        setSectionCommentaryEn(res.commentaryEn ?? '');
+        setSectionCommentaryAr(res.commentaryAr ?? '');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSectionCommentaryTitle(chunk.sectionId);
+        setSectionCommentaryEn('');
+        setSectionCommentaryAr('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [disableNetwork, chunk?.sectionId]);
+
+  const handleSaveSectionCommentary = async (clear = false) => {
+    if (!chunk) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const nextEn = clear ? null : sectionCommentaryEn.trim() || null;
+      const nextAr = clear ? null : sectionCommentaryAr.trim() || null;
+      const res = await adminApi.setSectionCommentary(chunk.sectionId, nextEn, nextAr);
+      setSectionCommentaryEn(res.commentaryEn ?? '');
+      setSectionCommentaryAr(res.commentaryAr ?? '');
+      setStatusMsg(
+        clear
+          ? `Cleared commentary for section "${sectionCommentaryTitle || chunk.sectionId}".`
+          : `Saved commentary for section "${sectionCommentaryTitle || chunk.sectionId}" (now available on tablets).`
+      );
+      if (selectedBookId) void loadTocForBook(selectedBookId);
+    } catch (err) {
+      setStatusMsg((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleAddCrossBookLink = () => {
     if (!chunk || !linkTargetSectionId) return;
@@ -670,6 +720,61 @@ export function EditorPage({
                     data-testid="editor-rule-json-input"
                   />
                 </label>
+              </div>
+
+              {/* Section Commentary Editor (Congregation Tablet Dialog — CR-44) */}
+              <div className="cr-season-builder" data-testid="section-commentary-editor">
+                <div className="cr-eyebrow">
+                  Section Commentary ({sectionCommentaryTitle || chunk.sectionId})
+                </div>
+                <p className="cr-muted" style={{ margin: 0, fontSize: '0.83rem' }}>
+                  Hidden by default on tablets. Individuals on their tablets can tap <strong>📖 Commentary</strong> to
+                  read this in a collapsible dialog while continuing to follow the live service.
+                </p>
+                <div className="cr-editor-langs">
+                  <label className="cr-field">
+                    <span>Commentary (English)</span>
+                    <textarea
+                      rows={3}
+                      value={sectionCommentaryEn}
+                      onChange={(e) => setSectionCommentaryEn(e.target.value)}
+                      placeholder="Optional theological, historical, or spiritual notes on this section…"
+                      data-testid="section-commentary-en"
+                    />
+                  </label>
+                  <label className="cr-field">
+                    <span>Commentary (Arabic / تفسير)</span>
+                    <textarea
+                      rows={3}
+                      dir="rtl"
+                      className="cr-input-arabic"
+                      value={sectionCommentaryAr}
+                      onChange={(e) => setSectionCommentaryAr(e.target.value)}
+                      placeholder="تفسير أو شرح اختياري لهذا الجزء يظهر للقارئ عند الضغط على تفسير…"
+                      data-testid="section-commentary-ar"
+                    />
+                  </label>
+                </div>
+                <div className="cr-season-builder-actions">
+                  <button
+                    type="button"
+                    className="cr-btn cr-btn-sm cr-btn-primary"
+                    disabled={busy}
+                    onClick={() => void handleSaveSectionCommentary(false)}
+                    data-testid="save-section-commentary-btn"
+                  >
+                    Save Section Commentary
+                  </button>
+                  <button
+                    type="button"
+                    className="cr-btn cr-btn-sm cr-btn-ghost"
+                    disabled={busy || (!sectionCommentaryEn.trim() && !sectionCommentaryAr.trim())}
+                    onClick={() => void handleSaveSectionCommentary(true)}
+                    data-testid="clear-section-commentary-btn"
+                  >
+                    Clear Commentary
+                  </button>
+                </div>
               </div>
 
               {/* Blocks Editor */}

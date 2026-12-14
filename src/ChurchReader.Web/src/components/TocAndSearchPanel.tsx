@@ -278,6 +278,11 @@ export function TocAndSearchPanel({
                   Skipped
                 </span>
               )}
+              {node.hasCommentary && (
+                <span className="cr-mini-tag cr-mini-commentary" title="Section has optional tablet commentary">
+                  📖 Commentary
+                </span>
+              )}
               {node.slotKey && node.isSelectedForSlot && (
                 <span className="cr-mini-tag cr-mini-seasonal">★ In Season</span>
               )}

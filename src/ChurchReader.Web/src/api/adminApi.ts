@@ -69,6 +69,7 @@ export interface TocSectionNode {
   children: TocSectionNode[];
   liturgicalRuleJson?: string | null;
   isSkipped?: boolean;
+  hasCommentary?: boolean;
 }
 
 export interface EvaluatedBookToc {
@@ -430,5 +431,24 @@ export const adminApi = {
         method: 'PUT',
         body: JSON.stringify({ isSkipped })
       }
-    )
+    ),
+  getSectionCommentary: (sectionId: string) =>
+    fetchJson<{
+      sectionId: string;
+      titleEn: string;
+      titleAr?: string | null;
+      commentaryEn?: string | null;
+      commentaryAr?: string | null;
+    }>(`/api/sections/${encodeURIComponent(sectionId)}/commentary`),
+  setSectionCommentary: (sectionId: string, commentaryEn: string | null, commentaryAr: string | null) =>
+    fetchJson<{
+      sectionId: string;
+      titleEn?: string | null;
+      titleAr?: string | null;
+      commentaryEn?: string | null;
+      commentaryAr?: string | null;
+    }>(`/api/admin/sections/${encodeURIComponent(sectionId)}/commentary`, {
+      method: 'PUT',
+      body: JSON.stringify({ commentaryEn, commentaryAr })
+    })
 };

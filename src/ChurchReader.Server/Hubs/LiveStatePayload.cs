@@ -52,7 +52,19 @@ public sealed record LiveStatePayload(
     string? PrevSectionFirstChunkId = null,
     string? NextSectionFirstChunkId = null,
     string? NextSectionTitleEn = null,
-    ActiveWindowState? ActiveWindow = null);
+    ActiveWindowState? ActiveWindow = null,
+    SectionCommentaryInfo? ActiveSectionCommentary = null);
+
+public sealed record SectionCommentaryInfo(
+    string SectionId,
+    string SectionTitleEn,
+    string? SectionTitleAr,
+    string? TextEn,
+    string? TextAr);
+
+public sealed record SetSectionCommentaryRequest(
+    string? CommentaryEn,
+    string? CommentaryAr);
 
 public sealed record ActiveWindowState(
     string SectionId,

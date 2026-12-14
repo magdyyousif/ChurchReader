@@ -149,6 +149,10 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             """),
         (8, "LiveStateActiveWindow", """
             ALTER TABLE LiveState ADD COLUMN ActiveWindowJson TEXT;
+            """),
+        (9, "SectionCommentary", """
+            ALTER TABLE Section ADD COLUMN CommentaryEn TEXT;
+            ALTER TABLE Section ADD COLUMN CommentaryAr TEXT;
             """)
     ];
 
