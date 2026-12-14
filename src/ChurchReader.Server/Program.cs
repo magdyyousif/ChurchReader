@@ -247,6 +247,30 @@ app.MapGet("/api/sections/{sectionId}/first-chunk", async (
         : Results.Ok(new { sectionId = resolved.Value.SectionId, chunkId = resolved.Value.ChunkId, label = resolved.Value.Label });
 });
 
+app.MapGet("/api/sections/{sectionId}/stream", async (
+    string sectionId,
+    LiveBroadcastService live,
+    CancellationToken ct) =>
+{
+    var stream = await live.GetSectionBlockStreamAsync(sectionId, ct);
+    return stream is null ? Results.NotFound() : Results.Ok(stream);
+});
+
+app.MapPost("/api/admin/live/window", async (
+    SetLiveWindowRequest req,
+    LiveBroadcastService live,
+    CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await live.SetActiveWindowAsync(req, ct));
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+}).RequireAuthorization("Admin").AddEndpointFilter<ActiveControllerEndpointFilter>();
+
 app.MapPost("/api/admin/live/navigate", async (NavigateRequest req, LiveBroadcastService live, CancellationToken ct) =>
 {
     try

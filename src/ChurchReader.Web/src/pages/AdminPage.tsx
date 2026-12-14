@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   adminApi,
   type AuthStatusResponse,
@@ -14,7 +14,17 @@ import { CopticCalendarBar } from '../components/CopticCalendarBar';
 import { LiveOperatingDeck } from '../components/LiveOperatingDeck';
 import { TocAndSearchPanel } from '../components/TocAndSearchPanel';
 import { useLiveReader } from '../hooks/useLiveReader';
-import type { LiveStatePayload } from '../types/live';
+import type { LiveStatePayload, SectionBlockStreamResponse } from '../types/live';
+import {
+  createDomBlockMeasurer,
+  findPageIndexForBlock,
+  findPageIndexForChunk,
+  getViewportBudget,
+  loadStoredFitMode,
+  paginateSectionBlocks,
+  saveStoredFitMode,
+  type DynamicFitMode
+} from '../utils/dynamicPaginator';
 
 interface AdminPageProps {
   initialAuth?: AuthStatusResponse | null;
@@ -24,6 +34,7 @@ interface AdminPageProps {
   initialToc?: EvaluatedBookToc | null;
   initialReadings?: DailyReadingItem[];
   initialViewMode?: 'focus' | 'full';
+  initialFitMode?: DynamicFitMode;
   disableNetwork?: boolean;
 }
 
@@ -35,6 +46,7 @@ export function AdminPage({
   initialToc,
   initialReadings,
   initialViewMode = 'focus',
+  initialFitMode,
   disableNetwork = false
 }: AdminPageProps) {
   const [auth, setAuth] = useState<AuthStatusResponse | null>(initialAuth);
@@ -46,6 +58,11 @@ export function AdminPage({
   const [navTab, setNavTab] = useState<'toc' | 'search'>('toc');
   const [mobilePane, setMobilePane] = useState<'deck' | 'nav'>('deck');
   const [viewMode, setViewMode] = useState<'focus' | 'full'>(initialViewMode);
+  const [fitMode, setFitMode] = useState<DynamicFitMode>(() => initialFitMode ?? loadStoredFitMode());
+  const [sectionStream, setSectionStream] = useState<SectionBlockStreamResponse | null>(null);
+  const [viewportTick, setViewportTick] = useState(0);
+  const pendingEdgeRef = useRef<'start' | 'end' | null>(null);
+  const lastPushedWindowKeyRef = useRef<string | null>(null);
 
   const refreshAuth = useCallback(async () => {
     if (disableNetwork) return;
@@ -114,6 +131,213 @@ export function AdminPage({
       };
     });
   }, [state]);
+
+  // Watch Admin viewport resizes / orientation changes when dynamic pagination is active
+  useEffect(() => {
+    if (fitMode === 'fixed') return;
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setViewportTick((t) => t + 1), 160);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [fitMode]);
+
+  const activeSectionId = state?.chunk?.sectionId ?? null;
+
+  // Load ordered multi-role block stream for the active section when Dynamic mode is enabled
+  useEffect(() => {
+    if (disableNetwork || fitMode === 'fixed' || !auth?.authenticated || !activeSectionId) {
+      setSectionStream(null);
+      return;
+    }
+
+    let cancelled = false;
+    adminApi
+      .getSectionStream(activeSectionId)
+      .then((stream) => {
+        if (!cancelled) {
+          setSectionStream(stream);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSectionStream(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    disableNetwork,
+    fitMode,
+    auth?.authenticated,
+    activeSectionId,
+    state?.showSilentPrayers,
+    state?.showInstructions,
+    state?.copticDateOverride,
+    state?.seasonOverride,
+    state?.dayOfWeekOverride,
+    state?.useVespersNextDay,
+    state?.activePlaylistId
+  ]);
+
+  const dynamicPages = useMemo(() => {
+    if (fitMode === 'fixed' || !sectionStream || sectionStream.blocks.length === 0) {
+      return [];
+    }
+    const stageEl =
+      viewMode === 'focus' && typeof document !== 'undefined'
+        ? document.querySelector<HTMLElement>('.cr-focus-preview-scroll')
+        : null;
+    const budget = getViewportBudget(fitMode, stageEl);
+    const domMeasurer = createDomBlockMeasurer(sectionStream.blocks, sectionStream.columns, budget.widthPx);
+    return paginateSectionBlocks(sectionStream.blocks, sectionStream.columns, budget, domMeasurer);
+  }, [fitMode, sectionStream, viewportTick, viewMode]);
+
+  const dynamicActive =
+    !disableNetwork &&
+    fitMode !== 'fixed' &&
+    Boolean(sectionStream) &&
+    sectionStream?.sectionId === activeSectionId &&
+    dynamicPages.length > 0;
+
+  const currentDynamicPageIndex = useMemo(() => {
+    if (!dynamicActive || !sectionStream) return 0;
+    if (state?.activeWindow && state.activeWindow.sectionId === sectionStream.sectionId) {
+      return findPageIndexForBlock(dynamicPages, state.activeWindow.startBlockIndex);
+    }
+    return findPageIndexForChunk(dynamicPages, state?.chunk?.id);
+  }, [dynamicActive, sectionStream, dynamicPages, state?.activeWindow, state?.chunk?.id]);
+
+  // Leader automatically pushes the computed screen-fit window to the server so all congregation tablets stay in lockstep
+  useEffect(() => {
+    if (!dynamicActive || !auth?.isActiveController || !sectionStream) return;
+
+    let targetIndex = currentDynamicPageIndex;
+    if (pendingEdgeRef.current === 'end') {
+      targetIndex = dynamicPages.length - 1;
+      pendingEdgeRef.current = null;
+    } else if (pendingEdgeRef.current === 'start') {
+      targetIndex = 0;
+      pendingEdgeRef.current = null;
+    }
+
+    const page = dynamicPages[targetIndex] ?? dynamicPages[0];
+    if (!page) return;
+
+    const serverWin = state?.activeWindow;
+    const matchesServer =
+      serverWin &&
+      serverWin.sectionId === sectionStream.sectionId &&
+      serverWin.startBlockIndex === page.startBlockIndex &&
+      serverWin.endBlockIndex === page.endBlockIndex &&
+      serverWin.pageIndex === page.pageIndex &&
+      serverWin.totalPages === dynamicPages.length;
+
+    const winKey = `${sectionStream.sectionId}:${page.startBlockIndex}:${page.endBlockIndex}:${page.pageIndex}:${dynamicPages.length}`;
+    if (matchesServer) {
+      lastPushedWindowKeyRef.current = winKey;
+      return;
+    }
+
+    if (lastPushedWindowKeyRef.current === winKey) {
+      return;
+    }
+
+    lastPushedWindowKeyRef.current = winKey;
+    adminApi
+      .setLiveWindow({
+        sectionId: sectionStream.sectionId,
+        startBlockIndex: page.startBlockIndex,
+        endBlockIndex: page.endBlockIndex,
+        pageIndex: page.pageIndex,
+        totalPages: dynamicPages.length,
+        sourceChunkId: page.sourceChunkId
+      })
+      .catch(() => {
+        lastPushedWindowKeyRef.current = null;
+      });
+  }, [dynamicActive, auth?.isActiveController, sectionStream, dynamicPages, currentDynamicPageIndex, state?.activeWindow]);
+
+  const handleChangeFitMode = (nextMode: DynamicFitMode) => {
+    setFitMode(nextMode);
+    saveStoredFitMode(nextMode);
+    lastPushedWindowKeyRef.current = null;
+    if (nextMode === 'fixed' && auth?.isActiveController && state?.chunk?.id && state.activeWindow) {
+      void runAction(() => adminApi.navigate(state.chunk!.id));
+    }
+  };
+
+  const handleNext = () => {
+    if (dynamicActive && sectionStream) {
+      if (currentDynamicPageIndex + 1 < dynamicPages.length) {
+        const nextPage = dynamicPages[currentDynamicPageIndex + 1];
+        const winKey = `${sectionStream.sectionId}:${nextPage.startBlockIndex}:${nextPage.endBlockIndex}:${nextPage.pageIndex}:${dynamicPages.length}`;
+        lastPushedWindowKeyRef.current = winKey;
+        void runAction(() =>
+          adminApi.setLiveWindow({
+            sectionId: sectionStream.sectionId,
+            startBlockIndex: nextPage.startBlockIndex,
+            endBlockIndex: nextPage.endBlockIndex,
+            pageIndex: nextPage.pageIndex,
+            totalPages: dynamicPages.length,
+            sourceChunkId: nextPage.sourceChunkId
+          })
+        );
+        return;
+      }
+      if (sectionStream.nextSectionFirstChunkId) {
+        pendingEdgeRef.current = 'start';
+        lastPushedWindowKeyRef.current = null;
+        void runAction(() => adminApi.navigate(sectionStream.nextSectionFirstChunkId!));
+        return;
+      }
+      return;
+    }
+    void runAction(() => adminApi.next());
+  };
+
+  const handlePrev = () => {
+    if (dynamicActive && sectionStream) {
+      if (currentDynamicPageIndex > 0) {
+        const prevPage = dynamicPages[currentDynamicPageIndex - 1];
+        const winKey = `${sectionStream.sectionId}:${prevPage.startBlockIndex}:${prevPage.endBlockIndex}:${prevPage.pageIndex}:${dynamicPages.length}`;
+        lastPushedWindowKeyRef.current = winKey;
+        void runAction(() =>
+          adminApi.setLiveWindow({
+            sectionId: sectionStream.sectionId,
+            startBlockIndex: prevPage.startBlockIndex,
+            endBlockIndex: prevPage.endBlockIndex,
+            pageIndex: prevPage.pageIndex,
+            totalPages: dynamicPages.length,
+            sourceChunkId: prevPage.sourceChunkId
+          })
+        );
+        return;
+      }
+      if (sectionStream.prevSectionFirstChunkId) {
+        pendingEdgeRef.current = 'end';
+        lastPushedWindowKeyRef.current = null;
+        void runAction(() => adminApi.navigate(sectionStream.prevSectionFirstChunkId!));
+        return;
+      }
+      return;
+    }
+    void runAction(() => adminApi.prev());
+  };
+
+  const canGoPrev = dynamicActive
+    ? currentDynamicPageIndex > 0 || Boolean(sectionStream?.prevSectionFirstChunkId)
+    : Boolean(state?.prevChunkId);
+  const canGoNext = dynamicActive
+    ? currentDynamicPageIndex + 1 < dynamicPages.length || Boolean(sectionStream?.nextSectionFirstChunkId)
+    : Boolean(state?.nextChunkId);
 
   const runAction = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -248,10 +472,22 @@ export function AdminPage({
         busy={busy}
         notice={notice}
         onDismissNotice={() => setNotice(null)}
-        onPrev={() => void runAction(() => adminApi.prev())}
-        onNext={() => void runAction(() => adminApi.next())}
-        onPrevSection={() => void runAction(() => adminApi.prevSection())}
-        onNextSection={() => void runAction(() => adminApi.nextSection())}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        canGoPrev={canGoPrev}
+        canGoNext={canGoNext}
+        onPrevSection={() => {
+          pendingEdgeRef.current = 'start';
+          lastPushedWindowKeyRef.current = null;
+          void runAction(() => adminApi.prevSection());
+        }}
+        onNextSection={() => {
+          pendingEdgeRef.current = 'start';
+          lastPushedWindowKeyRef.current = null;
+          void runAction(() => adminApi.nextSection());
+        }}
+        fitMode={fitMode}
+        onChangeFitMode={handleChangeFitMode}
         onTakeOver={handleTakeOver}
         onOpenFullView={() => setViewMode('full')}
         onSelectDayOfWeek={(dow) =>
@@ -386,10 +622,22 @@ export function AdminPage({
             busy={busy}
             quickPins={quickPins}
             jumpBackCount={jumpHistory.length}
-            onPrev={() => void runAction(() => adminApi.prev())}
-            onNext={() => void runAction(() => adminApi.next())}
-            onPrevSection={() => void runAction(() => adminApi.prevSection())}
-            onNextSection={() => void runAction(() => adminApi.nextSection())}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            canGoPrev={canGoPrev}
+            canGoNext={canGoNext}
+            onPrevSection={() => {
+              pendingEdgeRef.current = 'start';
+              lastPushedWindowKeyRef.current = null;
+              void runAction(() => adminApi.prevSection());
+            }}
+            onNextSection={() => {
+              pendingEdgeRef.current = 'start';
+              lastPushedWindowKeyRef.current = null;
+              void runAction(() => adminApi.nextSection());
+            }}
+            fitMode={fitMode}
+            onChangeFitMode={handleChangeFitMode}
             onReturn={handleReturn}
             onJumpToChunk={handleJumpToChunk}
             onJumpToSection={handleJumpToSection}

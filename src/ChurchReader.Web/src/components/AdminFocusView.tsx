@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { AuthStatusResponse } from '../api/adminApi';
 import type { ConnectionStatus } from '../hooks/useLiveReader';
 import type { LiveStatePayload } from '../types/live';
+import { FIT_MODE_OPTIONS, type DynamicFitMode } from '../utils/dynamicPaginator';
 import { StanzaView } from './StanzaView';
 
 interface AdminFocusViewProps {
@@ -15,8 +16,12 @@ interface AdminFocusViewProps {
   onDismissNotice: () => void;
   onPrev: () => void;
   onNext: () => void;
+  canGoPrev?: boolean;
+  canGoNext?: boolean;
   onPrevSection?: () => void;
   onNextSection?: () => void;
+  fitMode?: DynamicFitMode;
+  onChangeFitMode?: (mode: DynamicFitMode) => void;
   onTakeOver: () => void;
   onOpenFullView: () => void;
   onSelectDayOfWeek?: (dayOfWeek: string | null) => void;
@@ -38,8 +43,12 @@ export function AdminFocusView({
   onDismissNotice,
   onPrev,
   onNext,
+  canGoPrev,
+  canGoNext,
   onPrevSection,
   onNextSection,
+  fitMode,
+  onChangeFitMode,
   onTakeOver,
   onOpenFullView,
   onSelectDayOfWeek,
@@ -50,6 +59,8 @@ export function AdminFocusView({
   const isActive = auth.isActiveController;
   const isStandby = state?.mode === 'Standby';
   const showInstructions = Boolean(state?.showInstructions);
+  const effectiveCanPrev = canGoPrev ?? Boolean(state?.prevChunkId);
+  const effectiveCanNext = canGoNext ?? Boolean(state?.nextChunkId);
   const chunk = state?.chunk ?? null;
   const breadcrumb = state
     ? [state.bookTitle?.en, ...state.sectionBreadcrumb.map((s) => s.en)].filter(Boolean).join(' · ')
@@ -98,12 +109,12 @@ export function AdminFocusView({
           onPrevSection();
         }
       } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-        if (state?.nextChunkId) {
+        if (effectiveCanNext) {
           e.preventDefault();
           onNext();
         }
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        if (state?.prevChunkId) {
+        if (effectiveCanPrev) {
           e.preventDefault();
           onPrev();
         }
@@ -114,8 +125,8 @@ export function AdminFocusView({
   }, [
     canControl,
     busy,
-    state?.nextChunkId,
-    state?.prevChunkId,
+    effectiveCanNext,
+    effectiveCanPrev,
     state?.nextSectionFirstChunkId,
     state?.prevSectionFirstChunkId,
     onNext,
@@ -164,6 +175,22 @@ export function AdminFocusView({
             >
               ↩ Return ({jumpBackCount})
             </button>
+          )}
+          {fitMode && onChangeFitMode && (
+            <select
+              className="cr-season-select"
+              value={fitMode}
+              disabled={busy}
+              onChange={(e) => onChangeFitMode(e.target.value as DynamicFitMode)}
+              aria-label="Screen fit pagination mode"
+              data-testid="fit-mode-select"
+            >
+              {FIT_MODE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           )}
           {showQuickDow && onSelectDayOfWeek && (
             <select
@@ -226,7 +253,11 @@ export function AdminFocusView({
             <span className="cr-eyebrow">
               {isStandby ? 'Tablets in Standby' : 'Live On Tablets'}
               {state?.activePlaylistName ? ` · 🎵 ${state.activePlaylistName}` : ''}
-              {state?.flowPosition && state?.flowTotal ? ` · Slide ${state.flowPosition} / ${state.flowTotal}` : ''}
+              {state?.activeWindow
+                ? ` · Page ${state.activeWindow.pageIndex + 1} / ${state.activeWindow.totalPages}`
+                : state?.flowPosition && state?.flowTotal
+                  ? ` · Slide ${state.flowPosition} / ${state.flowTotal}`
+                  : ''}
             </span>
             {breadcrumb && <div className="cr-deck-breadcrumb">{breadcrumb}</div>}
           </div>
@@ -298,7 +329,7 @@ export function AdminFocusView({
         <button
           type="button"
           className="cr-btn cr-focus-nav-btn"
-          disabled={!canControl || !state?.prevChunkId || busy}
+          disabled={!canControl || !effectiveCanPrev || busy}
           onClick={onPrev}
           data-testid="nav-prev-btn"
         >
@@ -307,7 +338,7 @@ export function AdminFocusView({
         <button
           type="button"
           className="cr-btn cr-focus-nav-btn cr-btn-primary"
-          disabled={!canControl || !state?.nextChunkId || busy}
+          disabled={!canControl || !effectiveCanNext || busy}
           onClick={onNext}
           data-testid="nav-next-btn"
         >

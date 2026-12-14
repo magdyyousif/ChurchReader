@@ -104,4 +104,5 @@ public sealed record LiveStateRecord(
     bool ShowSilentPrayers = false,
     bool ShowInstructions = false,
     string? SeasonOverride = null,
-    string? DayOfWeekOverride = null);
+    string? DayOfWeekOverride = null,
+    string? ActiveWindowJson = null);

@@ -78,6 +78,7 @@ public sealed class LiveBroadcastService
         int? flowTotal = null;
         NextChunkPreview? nextPreview = null;
         List<CrossRefLinkInfo> crossRefs = [];
+        ActiveWindowState? activeWindow = null;
 
         if (!string.IsNullOrEmpty(state.ActiveChunkId))
         {
@@ -89,9 +90,6 @@ public sealed class LiveBroadcastService
                 breadcrumb = ctx.SectionPath
                     .Select(s => new MultilingualTitle(s.TitleEn, s.TitleCop, s.TitleAr))
                     .ToList();
-
-                resolvedChunk = await _variableResolver.ResolveChunkAsync(ctx.Chunk, day, overrides, null, ct);
-                crossRefs = await ResolveCrossRefsAsync(resolvedChunk, day, ct);
 
                 var (prevId, nextId, prevSecFirstId, nextSecFirstId, nextSecTitle, pos, total) = await ComputeAdjacentChunksAsync(
                     ctx.Book.Id,
@@ -109,10 +107,84 @@ public sealed class LiveBroadcastService
                 flowPosition = pos;
                 flowTotal = total;
 
-                if (!string.IsNullOrEmpty(nextId))
+                var parsedWindow = TryParseActiveWindow(state.ActiveWindowJson);
+                if (parsedWindow is not null &&
+                    string.Equals(parsedWindow.SectionId, ctx.Chunk.SectionId, StringComparison.Ordinal))
                 {
-                    nextPreview = await BuildNextPreviewAsync(nextId, day, overrides, ct);
+                    var stream = await ResolveSectionStreamCoreAsync(ctx.Chunk.SectionId, state, day, overrides, ct);
+                    if (stream is not null && stream.Items.Count > 0)
+                    {
+                        var start = Math.Clamp(parsedWindow.StartBlockIndex, 0, stream.Items.Count - 1);
+                        var end = Math.Clamp(parsedWindow.EndBlockIndex, start, stream.Items.Count - 1);
+                        var totalPages = Math.Max(1, parsedWindow.TotalPages);
+                        var pageIndex = Math.Clamp(parsedWindow.PageIndex, 0, totalPages - 1);
+                        activeWindow = new ActiveWindowState(stream.Section.Id, start, end, pageIndex, totalPages);
+
+                        var slice = stream.Items.Skip(start).Take(end - start + 1).ToList();
+                        var mergedTokens = new List<ResolvedTokenInfo>();
+                        var seenTokenKeys = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var srcChunkId in slice.Select(x => x.SourceChunkId).Distinct(StringComparer.Ordinal))
+                        {
+                            if (stream.TokensByChunk.TryGetValue(srcChunkId, out var chunkTokens))
+                            {
+                                foreach (var tok in chunkTokens)
+                                {
+                                    if (seenTokenKeys.Add(tok.Key))
+                                    {
+                                        mergedTokens.Add(tok);
+                                    }
+                                }
+                            }
+                        }
+
+                        var firstItem = slice[0];
+                        var pageLabel = totalPages > 1
+                            ? $"{stream.Section.TitleEn} · Page {pageIndex + 1}/{totalPages}"
+                            : stream.Section.TitleEn;
+
+                        resolvedChunk = new ResolvedChunkPayload(
+                            Id: ctx.Chunk.Id,
+                            SectionId: stream.Section.Id,
+                            CanonicalOrder: ctx.Chunk.CanonicalOrder,
+                            Label: pageLabel,
+                            SpeakerRole: firstItem.Block.Speaker ?? ctx.Chunk.SpeakerRole,
+                            IsInaudible: slice.All(x => x.IsInaudible),
+                            IsSeasonal: slice.Any(x => x.IsSeasonal),
+                            CrossRefSectionId: slice.Select(x => x.Block.CrossRefSectionId)
+                                                   .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                                               ?? ctx.Chunk.CrossRefSectionId,
+                            Columns: stream.Columns,
+                            Blocks: slice.Select(x => x.Block).ToList(),
+                            ResolvedTokens: mergedTokens);
+
+                        if (end + 1 < stream.Items.Count)
+                        {
+                            var nextBlockItem = stream.Items[end + 1];
+                            nextPreview = new NextChunkPreview(
+                                Id: nextBlockItem.SourceChunkId,
+                                Label: totalPages > 1 ? $"Page {Math.Min(pageIndex + 2, totalPages)}/{totalPages}" : null,
+                                SpeakerRole: nextBlockItem.Block.Speaker ?? "None",
+                                SectionTitleEn: stream.Section.TitleEn,
+                                FirstLineEn: Truncate(nextBlockItem.Block.En, 110),
+                                FirstLineAr: Truncate(nextBlockItem.Block.Ar, 110));
+                        }
+                        else if (!string.IsNullOrEmpty(nextSecFirstId))
+                        {
+                            nextPreview = await BuildNextPreviewAsync(nextSecFirstId, day, overrides, ct);
+                        }
+                    }
                 }
+
+                if (resolvedChunk is null)
+                {
+                    resolvedChunk = await _variableResolver.ResolveChunkAsync(ctx.Chunk, day, overrides, null, ct);
+                    if (!string.IsNullOrEmpty(nextId))
+                    {
+                        nextPreview = await BuildNextPreviewAsync(nextId, day, overrides, ct);
+                    }
+                }
+
+                crossRefs = await ResolveCrossRefsAsync(resolvedChunk, day, ct);
             }
         }
 
@@ -154,7 +226,8 @@ public sealed class LiveBroadcastService
             FlowTotal: flowTotal,
             PrevSectionFirstChunkId: prevSectionFirstChunkId,
             NextSectionFirstChunkId: nextSectionFirstChunkId,
-            NextSectionTitleEn: nextSectionTitleEn);
+            NextSectionTitleEn: nextSectionTitleEn,
+            ActiveWindow: activeWindow);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)
@@ -168,6 +241,81 @@ public sealed class LiveBroadcastService
         await _liveStateRepo.UpdateAsync(s => s with
         {
             ActiveChunkId = chunkId,
+            ActiveWindowJson = null,
+            Mode = "Reading"
+        }, ct);
+
+        return await BroadcastCurrentSnapshotAsync(ct);
+    }
+
+    public async Task<SectionBlockStreamResponse?> GetSectionBlockStreamAsync(
+        string sectionId,
+        CancellationToken ct = default)
+    {
+        var state = await _liveStateRepo.GetAsync(ct);
+        var day = ResolveActiveDay(state);
+        var overrides = LiturgicalVariableResolver.ParseOverridesJson(state.VariableOverridesJson)
+                        ?? new Dictionary<string, string>();
+
+        var stream = await ResolveSectionStreamCoreAsync(sectionId, state, day, overrides, ct);
+        if (stream is null) return null;
+
+        var (prevSecId, nextSecId, prevSecFirstId, nextSecFirstId, nextSecTitle) = await ComputeAdjacentSectionsAsync(
+            stream.Section.BookId,
+            stream.Section.Id,
+            state.ActivePlaylistId,
+            day,
+            state.ShowSilentPrayers,
+            state.ShowInstructions,
+            ct);
+
+        return new SectionBlockStreamResponse(
+            BookId: stream.Section.BookId,
+            SectionId: stream.Section.Id,
+            SectionTitleEn: stream.Section.TitleEn,
+            SectionTitleAr: stream.Section.TitleAr,
+            Columns: stream.Columns,
+            Blocks: stream.Items,
+            PrevSectionId: prevSecId,
+            NextSectionId: nextSecId,
+            PrevSectionFirstChunkId: prevSecFirstId,
+            NextSectionFirstChunkId: nextSecFirstId,
+            NextSectionTitleEn: nextSecTitle);
+    }
+
+    public async Task<LiveStatePayload> SetActiveWindowAsync(
+        SetLiveWindowRequest req,
+        CancellationToken ct = default)
+    {
+        var state = await _liveStateRepo.GetAsync(ct);
+        var day = ResolveActiveDay(state);
+        var overrides = LiturgicalVariableResolver.ParseOverridesJson(state.VariableOverridesJson)
+                        ?? new Dictionary<string, string>();
+
+        var stream = await ResolveSectionStreamCoreAsync(req.SectionId, state, day, overrides, ct)
+                     ?? throw new KeyNotFoundException($"Section '{req.SectionId}' not found.");
+
+        if (stream.Items.Count == 0)
+        {
+            return await BuildSnapshotAsync(ct);
+        }
+
+        var start = Math.Clamp(req.StartBlockIndex, 0, stream.Items.Count - 1);
+        var end = Math.Clamp(req.EndBlockIndex, start, stream.Items.Count - 1);
+        var totalPages = Math.Max(1, req.TotalPages);
+        var pageIndex = Math.Clamp(req.PageIndex, 0, totalPages - 1);
+
+        var anchorChunkId = !string.IsNullOrWhiteSpace(req.SourceChunkId)
+            ? req.SourceChunkId
+            : stream.Items[start].SourceChunkId;
+
+        var win = new ActiveWindowState(stream.Section.Id, start, end, pageIndex, totalPages);
+        var winJson = JsonSerializer.Serialize(win);
+
+        await _liveStateRepo.UpdateAsync(s => s with
+        {
+            ActiveChunkId = anchorChunkId,
+            ActiveWindowJson = winJson,
             Mode = "Reading"
         }, ct);
 
@@ -220,13 +368,13 @@ public sealed class LiveBroadcastService
 
     public async Task<LiveStatePayload> SetShowSilentPrayersAsync(bool showSilentPrayers, CancellationToken ct = default)
     {
-        await _liveStateRepo.UpdateAsync(s => s with { ShowSilentPrayers = showSilentPrayers }, ct);
+        await _liveStateRepo.UpdateAsync(s => s with { ShowSilentPrayers = showSilentPrayers, ActiveWindowJson = null }, ct);
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
     public async Task<LiveStatePayload> SetShowInstructionsAsync(bool showInstructions, CancellationToken ct = default)
     {
-        await _liveStateRepo.UpdateAsync(s => s with { ShowInstructions = showInstructions }, ct);
+        await _liveStateRepo.UpdateAsync(s => s with { ShowInstructions = showInstructions, ActiveWindowJson = null }, ct);
         return await BroadcastCurrentSnapshotAsync(ct);
     }
 
@@ -273,7 +421,8 @@ public sealed class LiveBroadcastService
             CopticDateOverride = validatedDate,
             UseVespersNextDay = useVespersNextDay,
             SeasonOverride = validatedSeason,
-            DayOfWeekOverride = validatedDow
+            DayOfWeekOverride = validatedDow,
+            ActiveWindowJson = null
         }, ct);
 
         return await BroadcastCurrentSnapshotAsync(ct);
@@ -323,6 +472,7 @@ public sealed class LiveBroadcastService
         {
             ActivePlaylistId = string.IsNullOrWhiteSpace(playlistId) ? null : playlistId,
             ActiveChunkId = nextChunkId ?? s.ActiveChunkId,
+            ActiveWindowJson = null,
             Mode = nextChunkId is not null ? "Reading" : s.Mode
         }, ct);
 
@@ -418,6 +568,7 @@ public sealed class LiveBroadcastService
         {
             ActivePlaylistId = null,
             ActiveChunkId = sequence[0],
+            ActiveWindowJson = null,
             Mode = "Reading"
         }, ct);
 
@@ -819,5 +970,183 @@ public sealed class LiveBroadcastService
     {
         if (string.IsNullOrWhiteSpace(value)) return value;
         return value.Length <= maxLen ? value : value[..maxLen].TrimEnd() + "…";
+    }
+
+    private sealed record ResolvedSectionStream(
+        SectionRecord Section,
+        IReadOnlyList<string> Columns,
+        IReadOnlyList<SectionBlockStreamItem> Items,
+        Dictionary<string, IReadOnlyList<ResolvedTokenInfo>> TokensByChunk);
+
+    private static ActiveWindowState? TryParseActiveWindow(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<ActiveWindowState>(json);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<ResolvedSectionStream?> ResolveSectionStreamCoreAsync(
+        string sectionId,
+        LiveStateRecord state,
+        LiturgicalDayInfo day,
+        IReadOnlyDictionary<string, string> overrides,
+        CancellationToken ct)
+    {
+        var sec = await _libraryRepo.GetSectionByIdAsync(sectionId, ct);
+        if (sec is null) return null;
+
+        var chunks = await _libraryRepo.GetChunksBySectionAsync(sectionId, ct);
+        var activeChunks = chunks
+            .Where(c =>
+                _ruleEvaluator.Evaluate(c.LiturgicalRuleJson, day).Matches &&
+                (state.ShowSilentPrayers || !c.IsInaudible) &&
+                (state.ShowInstructions || !TocService.IsInstructionOnlyBlocksJson(c.BlocksJson)))
+            .ToList();
+
+        var items = new List<SectionBlockStreamItem>();
+        var colSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tokensByChunk = new Dictionary<string, IReadOnlyList<ResolvedTokenInfo>>(StringComparer.Ordinal);
+
+        foreach (var ch in activeChunks)
+        {
+            var resolved = await _variableResolver.ResolveChunkAsync(ch, day, overrides, null, ct);
+            tokensByChunk[ch.Id] = resolved.ResolvedTokens;
+
+            foreach (var col in resolved.Columns)
+            {
+                if (!string.IsNullOrWhiteSpace(col))
+                {
+                    colSet.Add(col.ToLowerInvariant());
+                }
+            }
+
+            var chunkCrossRef = ch.CrossRefSectionId;
+            if (string.IsNullOrWhiteSpace(chunkCrossRef))
+            {
+                chunkCrossRef = resolved.Blocks
+                    .Select(b => b.CrossRefSectionId)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+            }
+
+            var addedForChunk = 0;
+            foreach (var blk in resolved.Blocks)
+            {
+                var isRubric = string.Equals(blk.Type, "rubric", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(blk.Type, "cross_ref", StringComparison.OrdinalIgnoreCase);
+                if (!state.ShowInstructions && isRubric)
+                {
+                    continue;
+                }
+
+                var isBlockInaudible = blk.IsInaudible || ch.IsInaudible;
+                if (!state.ShowSilentPrayers && isBlockInaudible)
+                {
+                    continue;
+                }
+
+                var effectiveSpeaker = !string.IsNullOrWhiteSpace(blk.Speaker) &&
+                                       !string.Equals(blk.Speaker, "None", StringComparison.OrdinalIgnoreCase)
+                    ? blk.Speaker
+                    : (!string.Equals(ch.SpeakerRole, "None", StringComparison.OrdinalIgnoreCase)
+                        ? ch.SpeakerRole
+                        : null);
+
+                var normalizedBlock = blk with
+                {
+                    Speaker = effectiveSpeaker,
+                    IsInaudible = isBlockInaudible,
+                    CrossRefSectionId = !string.IsNullOrWhiteSpace(blk.CrossRefSectionId)
+                        ? blk.CrossRefSectionId
+                        : (addedForChunk == 0 ? chunkCrossRef : null)
+                };
+
+                items.Add(new SectionBlockStreamItem(
+                    Index: items.Count,
+                    SourceChunkId: ch.Id,
+                    Block: normalizedBlock,
+                    IsInaudible: isBlockInaudible,
+                    IsSeasonal: ch.IsSeasonal));
+                addedForChunk++;
+            }
+        }
+
+        var canonicalCols = new[] { "en", "cop", "ar" }.Where(c => colSet.Contains(c)).ToList();
+        if (canonicalCols.Count == 0) canonicalCols.Add("en");
+
+        return new ResolvedSectionStream(sec, canonicalCols, items, tokensByChunk);
+    }
+
+    private async Task<(
+        string? PrevSectionId,
+        string? NextSectionId,
+        string? PrevSectionFirstChunkId,
+        string? NextSectionFirstChunkId,
+        string? NextSectionTitleEn)> ComputeAdjacentSectionsAsync(
+        string bookId,
+        string sectionId,
+        string? activePlaylistId,
+        LiturgicalDayInfo day,
+        bool showSilentPrayers,
+        bool showInstructions,
+        CancellationToken ct)
+    {
+        IReadOnlyList<FlowStep> steps;
+        if (!string.IsNullOrWhiteSpace(activePlaylistId))
+        {
+            var seqList = new List<FlowStep>();
+            var playlistChunks = await _playlistRepo.GetOrderedChunkRefsAsync(activePlaylistId, ct);
+            var allowedSections = ComputeInSeasonPlaylistSections(playlistChunks, day);
+            foreach (var ch in playlistChunks)
+            {
+                var allowed = !ch.SectionIsSkipped &&
+                              allowedSections.Contains(ch.SectionId) &&
+                              _ruleEvaluator.Evaluate(ch.ChunkLiturgicalRuleJson, day).Matches &&
+                              (showSilentPrayers || !ch.IsInaudible) &&
+                              (showInstructions || !ch.IsInstructionOnly);
+                if (allowed || string.Equals(ch.SectionId, sectionId, StringComparison.Ordinal))
+                {
+                    seqList.Add(new FlowStep(ch.Id, ch.SectionId, ch.SectionTitleEn));
+                }
+            }
+            steps = seqList;
+        }
+        else
+        {
+            var sectionChunks = await _libraryRepo.GetChunksBySectionAsync(sectionId, ct);
+            var anchorId = sectionChunks.FirstOrDefault()?.Id;
+            steps = await BuildBookFlowStepsAsync(bookId, day, showSilentPrayers, showInstructions, anchorId, ct);
+        }
+
+        // Collapse consecutive chunks into ordered distinct sections
+        var orderedSections = new List<(string SectionId, string FirstChunkId, string TitleEn)>();
+        foreach (var step in steps)
+        {
+            if (orderedSections.Count == 0 || !string.Equals(orderedSections[^1].SectionId, step.SectionId, StringComparison.Ordinal))
+            {
+                orderedSections.Add((step.SectionId, step.ChunkId, step.SectionTitleEn));
+            }
+        }
+
+        var secIdx = orderedSections.FindIndex(x => string.Equals(x.SectionId, sectionId, StringComparison.Ordinal));
+        if (secIdx < 0)
+        {
+            return (null, null, null, null, null);
+        }
+
+        var prev = secIdx > 0 ? orderedSections[secIdx - 1] : default;
+        var next = secIdx + 1 < orderedSections.Count ? orderedSections[secIdx + 1] : default;
+
+        return (
+            PrevSectionId: secIdx > 0 ? prev.SectionId : null,
+            NextSectionId: secIdx + 1 < orderedSections.Count ? next.SectionId : null,
+            PrevSectionFirstChunkId: secIdx > 0 ? prev.FirstChunkId : null,
+            NextSectionFirstChunkId: secIdx + 1 < orderedSections.Count ? next.FirstChunkId : null,
+            NextSectionTitleEn: secIdx + 1 < orderedSections.Count ? next.TitleEn : null);
     }
 }

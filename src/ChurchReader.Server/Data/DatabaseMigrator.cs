@@ -146,6 +146,9 @@ public sealed class DatabaseMigrator(ISqliteConnectionFactory connectionFactory)
             """),
         (7, "SectionIsSkipped", """
             ALTER TABLE Section ADD COLUMN IsSkipped INTEGER NOT NULL DEFAULT 0;
+            """),
+        (8, "LiveStateActiveWindow", """
+            ALTER TABLE LiveState ADD COLUMN ActiveWindowJson TEXT;
             """)
     ];
 
