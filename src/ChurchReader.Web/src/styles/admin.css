@@ -806,6 +806,12 @@
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
+.cr-mini-commentary {
+  background: rgba(212, 163, 89, 0.18);
+  color: #f6d594;
+  border: 1px solid rgba(212, 163, 89, 0.38);
+}
+
 .cr-toc-depth-0 > .cr-toc-section-row > .cr-toc-section-title,
 .cr-toc-depth-0 > .cr-toc-section-title {
   font-weight: 700;

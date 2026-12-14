@@ -21,7 +21,9 @@ public sealed record SectionRecord(
     string? LiturgicalRuleJson,
     bool IsPinnedQuickJump,
     string? SourcePageRange,
-    bool IsSkipped = false);
+    bool IsSkipped = false,
+    string? CommentaryEn = null,
+    string? CommentaryAr = null);
 
 public sealed record SectionTreeNode(
     SectionRecord Section,

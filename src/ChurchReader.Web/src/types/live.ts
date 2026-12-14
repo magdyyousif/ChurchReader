@@ -125,6 +125,14 @@ export interface SectionBlockStreamResponse {
   nextSectionTitleEn?: string | null;
 }
 
+export interface SectionCommentaryInfo {
+  sectionId: string;
+  sectionTitleEn: string;
+  sectionTitleAr?: string | null;
+  textEn?: string | null;
+  textAr?: string | null;
+}
+
 export interface LiveStatePayload {
   revision: number;
   mode: 'Reading' | 'Standby' | string;
@@ -158,6 +166,7 @@ export interface LiveStatePayload {
   nextSectionFirstChunkId?: string | null;
   nextSectionTitleEn?: string | null;
   activeWindow?: ActiveWindowState | null;
+  activeSectionCommentary?: SectionCommentaryInfo | null;
 }
 
 export interface ControlTransferEvent {

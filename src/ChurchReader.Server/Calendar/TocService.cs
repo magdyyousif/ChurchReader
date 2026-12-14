@@ -31,7 +31,8 @@ public sealed record TocSectionNode(
     IReadOnlyList<TocChunkSummary> Chunks,
     IReadOnlyList<TocSectionNode> Children,
     string? LiturgicalRuleJson = null,
-    bool IsSkipped = false);
+    bool IsSkipped = false,
+    bool HasCommentary = false);
 
 public sealed record EvaluatedBookToc(
     BookRecord Book,
@@ -179,7 +180,8 @@ public sealed class TocService(
                     Chunks: secChunks,
                     Children: BuildLevel(sec.Id),
                     LiturgicalRuleJson: sec.LiturgicalRuleJson,
-                    IsSkipped: sec.IsSkipped));
+                    IsSkipped: sec.IsSkipped,
+                    HasCommentary: !string.IsNullOrWhiteSpace(sec.CommentaryEn) || !string.IsNullOrWhiteSpace(sec.CommentaryAr)));
             }
 
             return nodes;

@@ -200,4 +200,76 @@ describe('ReaderPage locked tablet experience', () => {
     expect(d2).toBeGreaterThanOrEqual(5000);
     expect(d2).toBeLessThan(10000);
   });
+
+  it('keeps section commentary hidden by default, opens a collapsible dialog on tap, and keeps following live admin updates (CR-44)', () => {
+    const s1 = makeState({
+      revision: 1,
+      activeSectionCommentary: {
+        sectionId: 'sec-thanksgiving',
+        sectionTitleEn: 'Prayer of Thanksgiving',
+        sectionTitleAr: 'صلاة الشكر',
+        textEn: 'St. Paul exhorts us to give thanks in everything (1 Thess 5:18).',
+        textAr: 'يحثنا القديس بولس أن نشكر في كل شيء.'
+      }
+    });
+
+    const { rerender } = render(<ReaderPage initialState={s1} disableNetwork />);
+
+    // Hidden by default: dialog is not open, only the discreet Commentary launcher button appears
+    expect(screen.queryByTestId('reader-commentary-dialog')).not.toBeInTheDocument();
+    const openBtn = screen.getByTestId('reader-commentary-open-btn');
+    expect(openBtn).toHaveTextContent('Commentary');
+
+    // Individual taps to open collapsible commentary dialog
+    fireEvent.click(openBtn);
+    expect(screen.getByTestId('reader-commentary-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-commentary-body')).toHaveTextContent('St. Paul exhorts us');
+    expect(screen.getByTestId('reader-commentary-body')).toHaveTextContent('يحثنا القديس بولس');
+
+    // Collapse & expand cleanly
+    fireEvent.click(screen.getByTestId('reader-commentary-toggle-btn'));
+    expect(screen.queryByTestId('reader-commentary-body')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('reader-commentary-toggle-btn'));
+    expect(screen.getByTestId('reader-commentary-body')).toBeInTheDocument();
+
+    // Admin advances live screen to a new section with different commentary -> prayer AND dialog both follow live!
+    const s2 = makeState({
+      revision: 2,
+      sectionBreadcrumb: [{ en: 'Liturgy of Saint Basil' }, { en: 'Orthodox Creed' }],
+      chunk: {
+        ...s1.chunk!,
+        id: 'creed-01',
+        sectionId: 'sec-creed',
+        blocks: [{ type: 'verse', speaker: 'C', en: 'Truly we believe in one God.' }]
+      },
+      activeSectionCommentary: {
+        sectionId: 'sec-creed',
+        sectionTitleEn: 'Orthodox Creed',
+        textEn: 'Formulated at Nicaea (325 AD) and Constantinople (381 AD).'
+      }
+    });
+    rerender(<ReaderPage initialState={s2} disableNetwork />);
+    expect(screen.getByText('Truly we believe in one God.')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-commentary-body')).toHaveTextContent('Formulated at Nicaea');
+
+    // Admin advances to a section without commentary -> prayer keeps following live & dialog shows unobtrusive collapsed notice
+    const s3 = makeState({
+      revision: 3,
+      chunk: {
+        ...s1.chunk!,
+        id: 'litany-01',
+        sectionId: 'sec-litany',
+        blocks: [{ type: 'verse', speaker: 'P', en: 'Pray for the peace of the Church.' }]
+      },
+      activeSectionCommentary: null
+    });
+    rerender(<ReaderPage initialState={s3} disableNetwork />);
+    expect(screen.getByText('Pray for the peace of the Church.')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-commentary-body')).not.toBeInTheDocument();
+    expect(screen.getByTestId('reader-commentary-dialog')).toHaveTextContent('No commentary for this section');
+
+    // Close dialog cleanly
+    fireEvent.click(screen.getByTestId('reader-commentary-close-btn'));
+    expect(screen.queryByTestId('reader-commentary-dialog')).not.toBeInTheDocument();
+  });
 });

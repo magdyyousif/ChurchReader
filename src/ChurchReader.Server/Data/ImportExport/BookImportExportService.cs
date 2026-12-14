@@ -119,7 +119,8 @@ public sealed class BookImportExportService(
         {
             cmd.CommandText = """
                 SELECT Id, ParentSectionId, TitleEn, TitleAr, TitleCop,
-                       CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange
+                       CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange,
+                       CommentaryEn, CommentaryAr
                 FROM Section
                 WHERE BookId = $bookId
                 ORDER BY CanonicalOrder ASC, Id ASC;
@@ -140,7 +141,9 @@ public sealed class BookImportExportService(
                     LiturgicalRuleJson: r.IsDBNull(7) ? null : r.GetString(7),
                     IsPinnedQuickJump: r.GetInt32(8) != 0,
                     SourcePageRange: r.IsDBNull(9) ? null : r.GetString(9),
-                    Chunks: chunksBySection.GetValueOrDefault(secId, [])));
+                    Chunks: chunksBySection.GetValueOrDefault(secId, []),
+                    CommentaryEn: r.IsDBNull(10) ? null : r.GetString(10),
+                    CommentaryAr: r.IsDBNull(11) ? null : r.GetString(11)));
             }
         }
 
@@ -237,11 +240,13 @@ public sealed class BookImportExportService(
             cmd.CommandText = """
                 INSERT INTO Section (
                     Id, BookId, ParentSectionId, TitleEn, TitleAr, TitleCop,
-                    CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange
+                    CanonicalOrder, SlotKey, LiturgicalRuleJson, IsPinnedQuickJump, SourcePageRange,
+                    CommentaryEn, CommentaryAr
                 )
                 VALUES (
                     $id, $bookId, $parentSectionId, $titleEn, $titleAr, $titleCop,
-                    $canonicalOrder, $slotKey, $liturgicalRuleJson, $isPinnedQuickJump, $sourcePageRange
+                    $canonicalOrder, $slotKey, $liturgicalRuleJson, $isPinnedQuickJump, $sourcePageRange,
+                    $commentaryEn, $commentaryAr
                 )
                 ON CONFLICT(Id) DO UPDATE SET
                     BookId = excluded.BookId,
@@ -253,7 +258,9 @@ public sealed class BookImportExportService(
                     SlotKey = excluded.SlotKey,
                     LiturgicalRuleJson = excluded.LiturgicalRuleJson,
                     IsPinnedQuickJump = excluded.IsPinnedQuickJump,
-                    SourcePageRange = excluded.SourcePageRange;
+                    SourcePageRange = excluded.SourcePageRange,
+                    CommentaryEn = COALESCE(excluded.CommentaryEn, Section.CommentaryEn),
+                    CommentaryAr = COALESCE(excluded.CommentaryAr, Section.CommentaryAr);
                 """;
             cmd.Parameters.AddWithValue("$id", sec.Id);
             cmd.Parameters.AddWithValue("$bookId", package.Book.Id);
@@ -266,6 +273,8 @@ public sealed class BookImportExportService(
             cmd.Parameters.AddWithValue("$liturgicalRuleJson", (object?)sec.LiturgicalRuleJson ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$isPinnedQuickJump", sec.IsPinnedQuickJump ? 1 : 0);
             cmd.Parameters.AddWithValue("$sourcePageRange", (object?)sec.SourcePageRange ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$commentaryEn", string.IsNullOrWhiteSpace(sec.CommentaryEn) ? DBNull.Value : sec.CommentaryEn.Trim());
+            cmd.Parameters.AddWithValue("$commentaryAr", string.IsNullOrWhiteSpace(sec.CommentaryAr) ? DBNull.Value : sec.CommentaryAr.Trim());
             await cmd.ExecuteNonQueryAsync(ct);
         }
 

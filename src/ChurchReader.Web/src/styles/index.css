@@ -273,6 +273,11 @@ body,
   opacity: 0.92;
 }
 
+.cr-font-controls-top {
+  top: calc(0.35rem + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
 .cr-font-controls:hover,
 .cr-font-controls:focus-within,
 .cr-font-controls:active {
@@ -306,6 +311,155 @@ body,
 .cr-font-btn:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* ---------- Collapsible Per-Section Commentary Dialog (Tablet Reader Only) ---------- */
+
+.cr-reader-stage.has-commentary-open {
+  padding-bottom: 42dvh;
+}
+
+.cr-reader-stage.has-commentary-bar {
+  padding-bottom: 4.5rem;
+}
+
+.cr-commentary-launcher {
+  position: fixed;
+  left: calc(1rem + env(safe-area-inset-left, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 22;
+}
+
+.cr-commentary-pill {
+  padding: 0 1rem;
+  font-size: 0.9rem;
+  border-color: var(--cr-accent);
+  color: var(--cr-accent);
+  gap: 0.35rem;
+  opacity: 0.9;
+  transition: opacity 160ms ease, transform 140ms ease;
+}
+
+.cr-commentary-pill:hover,
+.cr-commentary-pill:focus-visible {
+  opacity: 1;
+}
+
+.cr-commentary-dialog {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  width: min(56rem, calc(100vw - 1.5rem));
+  z-index: 25;
+  border-radius: 0.9rem;
+  border: 1px solid var(--cr-accent);
+  background: var(--cr-surface-elevated);
+  color: var(--cr-text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: crFadeIn 180ms ease;
+}
+
+.cr-commentary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  background: var(--cr-surface);
+  border-bottom: 1px solid var(--cr-border);
+}
+
+.cr-commentary-dialog.is-collapsed .cr-commentary-header {
+  border-bottom: none;
+}
+
+.cr-commentary-title-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: var(--cr-font-ui);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+  padding: 0.15rem 0;
+}
+
+.cr-commentary-title-btn:disabled {
+  cursor: default;
+}
+
+.cr-commentary-chevron {
+  color: var(--cr-accent);
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.cr-commentary-heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-commentary-sec-name {
+  color: var(--cr-muted);
+  font-weight: 500;
+}
+
+.cr-commentary-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.cr-commentary-icon-btn {
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--cr-border);
+  background: transparent;
+  color: var(--cr-text);
+  font-family: var(--cr-font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cr-commentary-icon-btn:hover {
+  border-color: var(--cr-accent);
+  color: var(--cr-accent);
+}
+
+.cr-commentary-body {
+  max-height: 36dvh;
+  overflow-y: auto;
+  padding: 0.85rem 1.05rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.cr-commentary-text-en {
+  font-family: var(--cr-font-latin);
+  font-size: calc(1rem * var(--cr-font-scale));
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.cr-commentary-text-ar {
+  font-family: var(--cr-font-arabic);
+  font-size: calc(1.2rem * var(--cr-font-scale));
+  line-height: 1.9;
+  white-space: pre-line;
+  text-align: right;
 }
 
 /* ---------- Discreet Offline Indicator ---------- */

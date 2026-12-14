@@ -79,6 +79,7 @@ public sealed class LiveBroadcastService
         NextChunkPreview? nextPreview = null;
         List<CrossRefLinkInfo> crossRefs = [];
         ActiveWindowState? activeWindow = null;
+        SectionCommentaryInfo? activeSectionCommentary = null;
 
         if (!string.IsNullOrEmpty(state.ActiveChunkId))
         {
@@ -90,6 +91,21 @@ public sealed class LiveBroadcastService
                 breadcrumb = ctx.SectionPath
                     .Select(s => new MultilingualTitle(s.TitleEn, s.TitleCop, s.TitleAr))
                     .ToList();
+
+                for (var i = ctx.SectionPath.Count - 1; i >= 0; i--)
+                {
+                    var sec = ctx.SectionPath[i];
+                    if (!string.IsNullOrWhiteSpace(sec.CommentaryEn) || !string.IsNullOrWhiteSpace(sec.CommentaryAr))
+                    {
+                        activeSectionCommentary = new SectionCommentaryInfo(
+                            SectionId: sec.Id,
+                            SectionTitleEn: sec.TitleEn,
+                            SectionTitleAr: sec.TitleAr,
+                            TextEn: sec.CommentaryEn,
+                            TextAr: sec.CommentaryAr);
+                        break;
+                    }
+                }
 
                 var (prevId, nextId, prevSecFirstId, nextSecFirstId, nextSecTitle, pos, total) = await ComputeAdjacentChunksAsync(
                     ctx.Book.Id,
@@ -227,7 +243,8 @@ public sealed class LiveBroadcastService
             PrevSectionFirstChunkId: prevSectionFirstChunkId,
             NextSectionFirstChunkId: nextSectionFirstChunkId,
             NextSectionTitleEn: nextSectionTitleEn,
-            ActiveWindow: activeWindow);
+            ActiveWindow: activeWindow,
+            ActiveSectionCommentary: activeSectionCommentary);
     }
 
     public async Task<LiveStatePayload> NavigateToChunkAsync(string chunkId, CancellationToken ct = default)

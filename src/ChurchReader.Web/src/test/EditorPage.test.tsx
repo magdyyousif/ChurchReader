@@ -69,4 +69,40 @@ describe('EditorPage Content Editor', () => {
     fireEvent.click(screen.getByTestId('merge-next-btn'));
     await waitFor(() => expect(mergeSpy).toHaveBeenCalledWith('euch-thanks-01'));
   });
+
+  it('saves and clears section commentary from the editor (CR-44)', async () => {
+    const commentarySpy = vi.spyOn(adminApi, 'setSectionCommentary').mockResolvedValue({
+      sectionId: 'sec-thanksgiving',
+      commentaryEn: 'Historical note on Thanksgiving.',
+      commentaryAr: 'شرح صلاة الشكر.'
+    });
+
+    render(
+      <MemoryRouter>
+        <EditorPage
+          initialAuth={auth}
+          initialChunk={sampleChunk}
+          initialBooks={[{ id: 'euchologion', titleEn: 'The Holy Euchologion', bookType: 'Liturgical', canonicalOrder: 10 }]}
+          initialChunkList={[{ id: 'euch-thanks-01', label: 'Opening', sectionTitleEn: 'Prayer of Thanksgiving' }]}
+          disableNetwork
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByTestId('section-commentary-en'), {
+      target: { value: 'Historical note on Thanksgiving.' }
+    });
+    fireEvent.change(screen.getByTestId('section-commentary-ar'), {
+      target: { value: 'شرح صلاة الشكر.' }
+    });
+    fireEvent.click(screen.getByTestId('save-section-commentary-btn'));
+
+    await waitFor(() =>
+      expect(commentarySpy).toHaveBeenCalledWith(
+        'sec-thanksgiving',
+        'Historical note on Thanksgiving.',
+        'شرح صلاة الشكر.'
+      )
+    );
+  });
 });

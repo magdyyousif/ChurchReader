@@ -48,8 +48,12 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
   } = useTabletDisplayLock();
 
   const [fontScale, setFontScale] = useState<number>(() => loadSavedFontScale());
+  const [commentaryMode, setCommentaryMode] = useState<'closed' | 'expanded' | 'collapsed'>('closed');
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const commentaryBodyRef = useRef<HTMLDivElement | null>(null);
   const activeChunkId = state?.chunk?.id ?? null;
+  const activeCommentary = state?.activeSectionCommentary ?? null;
+  const activeCommentarySectionId = activeCommentary?.sectionId ?? null;
 
   useEffect(() => {
     try {
@@ -65,6 +69,13 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
       scrollRef.current.scrollTop = 0;
     }
   }, [activeChunkId]);
+
+  // Reset commentary scroll cleanly when the admin moves to a different section
+  useEffect(() => {
+    if (commentaryBodyRef.current) {
+      commentaryBodyRef.current.scrollTop = 0;
+    }
+  }, [activeCommentarySectionId]);
 
   const theme = state?.theme === 'warm-light' ? 'warm-light' : 'warm-dark';
   const isStandby = state?.mode === 'Standby';
@@ -135,7 +146,7 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
 
           <main
             ref={scrollRef}
-            className="cr-reader-stage"
+            className={`cr-reader-stage${commentaryMode === 'expanded' && activeCommentary ? ' has-commentary-open' : commentaryMode !== 'closed' ? ' has-commentary-bar' : ''}`}
             data-testid="reader-stage"
           >
             {state?.chunk ? (
@@ -148,8 +159,108 @@ export function ReaderPage({ initialState = null, disableNetwork = false }: Read
             )}
           </main>
 
+          {/* Individual Tablet Collapsible Section Commentary (hidden by default; live sync continues uninterrupted) */}
+          {commentaryMode === 'closed' && activeCommentary && (
+            <div className="cr-commentary-launcher">
+              <button
+                type="button"
+                className="cr-font-btn cr-commentary-pill"
+                onClick={() => setCommentaryMode('expanded')}
+                aria-label={`Read commentary for ${activeCommentary.sectionTitleEn}`}
+                data-testid="reader-commentary-open-btn"
+              >
+                📖 Commentary
+              </button>
+            </div>
+          )}
+
+          {commentaryMode !== 'closed' && (
+            <section
+              className={`cr-commentary-dialog ${commentaryMode === 'collapsed' || !activeCommentary ? 'is-collapsed' : 'is-expanded'}`}
+              role="dialog"
+              aria-modal="false"
+              aria-label={
+                activeCommentary
+                  ? `Section commentary: ${activeCommentary.sectionTitleEn}`
+                  : 'Section commentary'
+              }
+              data-testid="reader-commentary-dialog"
+            >
+              <div className="cr-commentary-header">
+                <button
+                  type="button"
+                  className="cr-commentary-title-btn"
+                  onClick={() =>
+                    setCommentaryMode((prev) => (prev === 'expanded' ? 'collapsed' : 'expanded'))
+                  }
+                  disabled={!activeCommentary}
+                  aria-expanded={commentaryMode === 'expanded' && Boolean(activeCommentary)}
+                  data-testid="reader-commentary-collapse-btn"
+                >
+                  <span className="cr-commentary-chevron" aria-hidden="true">
+                    {activeCommentary ? (commentaryMode === 'expanded' ? '▾' : '▴') : '·'}
+                  </span>
+                  <span className="cr-commentary-heading">
+                    {activeCommentary ? (
+                      <>
+                        <strong>📖 Commentary</strong>
+                        <span className="cr-commentary-sec-name"> · {activeCommentary.sectionTitleEn}</span>
+                      </>
+                    ) : (
+                      <span className="cr-muted">No commentary for this section (following live)</span>
+                    )}
+                  </span>
+                </button>
+
+                <div className="cr-commentary-actions">
+                  {activeCommentary && (
+                    <button
+                      type="button"
+                      className="cr-commentary-icon-btn"
+                      onClick={() =>
+                        setCommentaryMode((prev) => (prev === 'expanded' ? 'collapsed' : 'expanded'))
+                      }
+                      aria-label={commentaryMode === 'expanded' ? 'Collapse commentary' : 'Expand commentary'}
+                      title={commentaryMode === 'expanded' ? 'Collapse' : 'Expand'}
+                      data-testid="reader-commentary-toggle-btn"
+                    >
+                      {commentaryMode === 'expanded' ? 'Collapse ▾' : 'Expand ▴'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="cr-commentary-icon-btn"
+                    onClick={() => setCommentaryMode('closed')}
+                    aria-label="Close commentary"
+                    title="Close commentary"
+                    data-testid="reader-commentary-close-btn"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {commentaryMode === 'expanded' && activeCommentary && (
+                <div
+                  ref={commentaryBodyRef}
+                  className="cr-commentary-body"
+                  data-testid="reader-commentary-body"
+                >
+                  {activeCommentary.textEn && (
+                    <div className="cr-commentary-text-en">{activeCommentary.textEn}</div>
+                  )}
+                  {activeCommentary.textAr && (
+                    <div className="cr-commentary-text-ar" dir="rtl" lang="ar">
+                      {activeCommentary.textAr}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           <div
-            className={`cr-font-controls${showFullscreenButton && !isFullscreen ? ' cr-font-controls-visible' : ''}`}
+            className={`cr-font-controls${showFullscreenButton && !isFullscreen ? ' cr-font-controls-visible' : ''}${commentaryMode !== 'closed' ? ' cr-font-controls-top' : ''}`}
             role="group"
             aria-label="Display and text size controls"
           >

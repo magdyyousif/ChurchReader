@@ -256,6 +256,24 @@ app.MapGet("/api/sections/{sectionId}/stream", async (
     return stream is null ? Results.NotFound() : Results.Ok(stream);
 });
 
+app.MapGet("/api/sections/{sectionId}/commentary", async (
+    string sectionId,
+    LibraryRepository repo,
+    CancellationToken ct) =>
+{
+    var sec = await repo.GetSectionByIdAsync(sectionId, ct);
+    return sec is null
+        ? Results.NotFound()
+        : Results.Ok(new
+        {
+            sectionId = sec.Id,
+            titleEn = sec.TitleEn,
+            titleAr = sec.TitleAr,
+            commentaryEn = sec.CommentaryEn,
+            commentaryAr = sec.CommentaryAr
+        });
+});
+
 app.MapPost("/api/admin/live/window", async (
     SetLiveWindowRequest req,
     LiveBroadcastService live,
@@ -671,6 +689,29 @@ app.MapPut("/api/admin/sections/{sectionId}/skip", async (
     await liveStateRepo.UpdateAsync(s => s, ct);
     await broadcast.BroadcastCurrentSnapshotAsync(ct);
     return Results.Ok(new { sectionId, isSkipped = req.IsSkipped });
+}).RequireAuthorization("Admin");
+
+app.MapPut("/api/admin/sections/{sectionId}/commentary", async (
+    string sectionId,
+    SetSectionCommentaryRequest req,
+    LibraryRepository repo,
+    LiveStateRepository liveStateRepo,
+    LiveBroadcastService broadcast,
+    CancellationToken ct) =>
+{
+    var ok = await repo.SetSectionCommentaryAsync(sectionId, req.CommentaryEn, req.CommentaryAr, ct);
+    if (!ok) return Results.NotFound();
+    await liveStateRepo.UpdateAsync(s => s, ct);
+    await broadcast.BroadcastCurrentSnapshotAsync(ct);
+    var updated = await repo.GetSectionByIdAsync(sectionId, ct);
+    return Results.Ok(new
+    {
+        sectionId,
+        titleEn = updated?.TitleEn,
+        titleAr = updated?.TitleAr,
+        commentaryEn = updated?.CommentaryEn,
+        commentaryAr = updated?.CommentaryAr
+    });
 }).RequireAuthorization("Admin");
 
 app.MapGet("/api/chunks/{chunkId}/resolved", async (
