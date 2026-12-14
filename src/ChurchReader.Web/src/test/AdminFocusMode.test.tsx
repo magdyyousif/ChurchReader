@@ -173,4 +173,102 @@ describe('Admin Focus Mode (CR-34)', () => {
     fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
     await waitFor(() => expect(prevSecSpy).toHaveBeenCalledTimes(2));
   });
+
+  it('keeps TOC hidden in Focus Mode, opens slide-over Quick Book TOC for the active book, jumps & auto-closes, and is also 1-tap accessible in Full View (CR-45)', async () => {
+    const navSpy = vi.spyOn(adminApi, 'navigate').mockResolvedValue(sampleLive);
+
+    const agpeyaLive: LiveStatePayload = {
+      ...sampleLive,
+      bookId: 'agpeya',
+      bookTitle: { en: 'The Agpeya' },
+      sectionBreadcrumb: [{ en: 'The Third Hour' }],
+      chunk: {
+        ...sampleLive.chunk!,
+        id: 'agp-3-1',
+        sectionId: 'sec-agp-3'
+      }
+    };
+
+    const twoBooks = [
+      { id: 'euchologion', titleEn: 'The Holy Euchologion', bookType: 'Liturgical', canonicalOrder: 10 },
+      { id: 'agpeya', titleEn: 'The Agpeya', bookType: 'Liturgical', canonicalOrder: 15 }
+    ];
+
+    const agpeyaToc = {
+      book: twoBooks[1],
+      liturgicalDay: sampleLive.liturgicalDay,
+      sections: [
+        {
+          id: 'sec-agp-3',
+          titleEn: 'The Third Hour',
+          canonicalOrder: 10,
+          isPinnedQuickJump: false,
+          matchesActiveDate: true,
+          isSelectedForSlot: true,
+          rulePriority: 0,
+          chunks: [
+            {
+              id: 'agp-3-1',
+              canonicalOrder: 10,
+              label: 'Opening Prayer',
+              speakerRole: 'C',
+              isInaudible: false,
+              isSeasonal: false,
+              matchesActiveDate: true
+            },
+            {
+              id: 'agp-3-2',
+              canonicalOrder: 20,
+              label: 'Psalm 19',
+              speakerRole: 'C',
+              isInaudible: false,
+              isSeasonal: false,
+              matchesActiveDate: true
+            }
+          ],
+          children: []
+        }
+      ]
+    };
+
+    render(
+      <MemoryRouter>
+        <AdminPage
+          initialAuth={activeAuth}
+          initialLiveState={agpeyaLive}
+          initialQuickPins={[]}
+          initialBooks={twoBooks}
+          initialToc={agpeyaToc}
+          initialReadings={[]}
+          disableNetwork
+        />
+      </MemoryRouter>
+    );
+
+    // Focus Mode hides TOC by default
+    expect(screen.getByTestId('admin-workspace')).toHaveAttribute('data-view', 'focus');
+    expect(screen.queryByTestId('quick-toc-drawer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('toc-search-panel')).not.toBeInTheDocument();
+
+    // Tap Book TOC in Focus Mode -> opens slide-over drawer on the active book (The Agpeya) without leaving Focus Mode
+    fireEvent.click(screen.getByTestId('focus-open-toc-btn'));
+    expect(screen.getByTestId('admin-workspace')).toHaveAttribute('data-view', 'focus');
+    expect(screen.getByTestId('quick-toc-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('book-selector')).toHaveValue('agpeya');
+
+    // Tap Locate Live -> expands straight to active section, then tap Psalm 19 -> navigates & auto-closes drawer!
+    fireEvent.click(screen.getByTestId('toc-locate-current-btn'));
+    fireEvent.click(screen.getByTestId('toc-chunk-agp-3-2'));
+    await waitFor(() => expect(navSpy).toHaveBeenCalledWith('agp-3-2'));
+    expect(screen.queryByTestId('quick-toc-drawer')).not.toBeInTheDocument();
+
+    // Switch to Full View -> 1-tap Book TOC button in banner opens drawer there too, and Escape closes it
+    fireEvent.click(screen.getByTestId('open-full-view-btn'));
+    expect(screen.getByTestId('admin-workspace')).toHaveAttribute('data-view', 'full');
+    fireEvent.click(screen.getByTestId('full-open-toc-btn'));
+    expect(screen.getByTestId('quick-toc-drawer')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('quick-toc-drawer')).not.toBeInTheDocument();
+  });
 });

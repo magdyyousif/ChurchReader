@@ -11,6 +11,7 @@ import {
 interface TocAndSearchPanelProps {
   activeTab: 'toc' | 'search';
   onTabChange: (tab: 'toc' | 'search') => void;
+  activeBookId?: string | null;
   activeChunkId?: string | null;
   copticDateOverride?: string | null;
   seasonOverride?: string | null;
@@ -67,6 +68,20 @@ function sectionContainsChunk(node: TocSectionNode, chunkId?: string | null): bo
   return node.children.some((child) => sectionContainsChunk(child, chunkId));
 }
 
+function findAncestorSectionIdsForChunk(nodes: TocSectionNode[], chunkId?: string | null): string[] | null {
+  if (!chunkId) return null;
+  for (const node of nodes) {
+    if (node.chunks.some((c) => c.id === chunkId)) {
+      return [node.id];
+    }
+    const childPath = findAncestorSectionIdsForChunk(node.children, chunkId);
+    if (childPath) {
+      return [node.id, ...childPath];
+    }
+  }
+  return null;
+}
+
 function renderHighlightedSnippet(snippet: string) {
   // Safely render <mark>...</mark> returned by SQLite FTS5 snippet() without dangerouslySetInnerHTML
   const parts = snippet.split(/(<mark>.*?<\/mark>)/g);
@@ -81,6 +96,7 @@ function renderHighlightedSnippet(snippet: string) {
 export function TocAndSearchPanel({
   activeTab,
   onTabChange,
+  activeBookId,
   activeChunkId,
   copticDateOverride,
   seasonOverride,
@@ -97,12 +113,25 @@ export function TocAndSearchPanel({
   disableNetwork = false
 }: TocAndSearchPanelProps) {
   const [books, setBooks] = useState<BookSummary[]>(initialBooks ?? []);
-  const [selectedBookId, setSelectedBookId] = useState<string>(initialBooks?.[0]?.id ?? initialToc?.book.id ?? '');
+  const [selectedBookId, setSelectedBookId] = useState<string>(
+    activeBookId || initialBooks?.[0]?.id || initialToc?.book.id || ''
+  );
   const [toc, setToc] = useState<EvaluatedBookToc | null>(initialToc ?? null);
   const [readings, setReadings] = useState<DailyReadingItem[]>(initialReadings ?? []);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [expandedOtherSlots, setExpandedOtherSlots] = useState<Record<string, boolean>>({});
   const [groupSeasonalSlots, setGroupSeasonalSlots] = useState(false);
+
+  // Auto-sync the TOC to the currently live book whenever the active book changes
+  useEffect(() => {
+    if (!activeBookId) return;
+    setSelectedBookId((prev) => {
+      if (prev === activeBookId) return prev;
+      setExpandedSections({});
+      setExpandedOtherSlots({});
+      return activeBookId;
+    });
+  }, [activeBookId]);
 
   // Search state
   const [query, setQuery] = useState('');
@@ -203,6 +232,20 @@ export function TocAndSearchPanel({
   };
 
   const hasAnyExpanded = Object.values(expandedSections).some(Boolean);
+  const liveChunkPath = toc && activeChunkId ? findAncestorSectionIdsForChunk(toc.sections, activeChunkId) : null;
+
+  const locateCurrentChunk = () => {
+    if (!liveChunkPath || liveChunkPath.length === 0) return;
+    const next: Record<string, boolean> = {};
+    for (const id of liveChunkPath) {
+      next[id] = true;
+    }
+    setExpandedSections(next);
+    window.setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-testid="toc-chunk-${activeChunkId}"]`);
+      el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    }, 40);
+  };
 
   const toggleOtherSlot = (slotKey: string) => {
     setExpandedOtherSlots((prev) => ({ ...prev, [slotKey]: !prev[slotKey] }));
@@ -441,24 +484,41 @@ export function TocAndSearchPanel({
           )}
 
           {/* Book Selector & Collapsible Controls */}
-          <label className="cr-field cr-book-select-field">
-            <span>Prayer Book</span>
-            <select
-              value={selectedBookId}
-              onChange={(e) => {
-                setSelectedBookId(e.target.value);
-                setExpandedSections({});
-                setExpandedOtherSlots({});
-              }}
-              data-testid="book-selector"
-            >
-              {books.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.titleEn}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="cr-book-select-row">
+            <label className="cr-field cr-book-select-field" style={{ flex: '1 1 auto' }}>
+              <span>Prayer Book</span>
+              <select
+                value={selectedBookId}
+                onChange={(e) => {
+                  setSelectedBookId(e.target.value);
+                  setExpandedSections({});
+                  setExpandedOtherSlots({});
+                }}
+                data-testid="book-selector"
+              >
+                {books.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.titleEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {activeBookId && selectedBookId !== activeBookId && (
+              <button
+                type="button"
+                className="cr-btn cr-btn-sm cr-btn-primary"
+                style={{ alignSelf: 'flex-end', whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  setSelectedBookId(activeBookId);
+                  setExpandedSections({});
+                  setExpandedOtherSlots({});
+                }}
+                data-testid="toc-back-to-active-book-btn"
+              >
+                ↩ Current Book
+              </button>
+            )}
+          </div>
 
           {selectedBookId && onStartBookFlow && (
             <button
@@ -497,6 +557,17 @@ export function TocAndSearchPanel({
             >
               Expand All
             </button>
+            {liveChunkPath && (
+              <button
+                type="button"
+                className="cr-btn cr-btn-sm"
+                onClick={locateCurrentChunk}
+                title="Expand and scroll to the currently live prayer"
+                data-testid="toc-locate-current-btn"
+              >
+                ● Locate Live
+              </button>
+            )}
           </div>
 
           <label className="cr-checkbox-inline" style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.45rem', alignItems: 'center', fontSize: '0.84rem' }}>

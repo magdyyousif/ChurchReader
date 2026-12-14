@@ -23,6 +23,7 @@ interface AdminFocusViewProps {
   fitMode?: DynamicFitMode;
   onChangeFitMode?: (mode: DynamicFitMode) => void;
   onTakeOver: () => void;
+  onOpenToc?: () => void;
   onOpenFullView: () => void;
   onSelectDayOfWeek?: (dayOfWeek: string | null) => void;
   jumpBackCount?: number;
@@ -50,6 +51,7 @@ export function AdminFocusView({
   fitMode,
   onChangeFitMode,
   onTakeOver,
+  onOpenToc,
   onOpenFullView,
   onSelectDayOfWeek,
   jumpBackCount = 0,
@@ -218,6 +220,17 @@ export function AdminFocusView({
               data-testid="take-over-btn"
             >
               Take Over Control
+            </button>
+          )}
+          {onOpenToc && (
+            <button
+              type="button"
+              className="cr-btn cr-btn-sm cr-btn-toc-quick"
+              onClick={onOpenToc}
+              title={state?.bookTitle?.en ? `Open Table of Contents for ${state.bookTitle.en}` : 'Open Book Table of Contents'}
+              data-testid="focus-open-toc-btn"
+            >
+              📖 Book TOC
             </button>
           )}
           <button

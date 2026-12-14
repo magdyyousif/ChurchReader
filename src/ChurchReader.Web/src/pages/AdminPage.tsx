@@ -12,6 +12,7 @@ import { AdminLoginScreen } from '../components/AdminLoginScreen';
 import { AdminStatusBanner } from '../components/AdminStatusBanner';
 import { CopticCalendarBar } from '../components/CopticCalendarBar';
 import { LiveOperatingDeck } from '../components/LiveOperatingDeck';
+import { QuickTocDrawer } from '../components/QuickTocDrawer';
 import { TocAndSearchPanel } from '../components/TocAndSearchPanel';
 import { useLiveReader } from '../hooks/useLiveReader';
 import type { LiveStatePayload, SectionBlockStreamResponse } from '../types/live';
@@ -58,6 +59,7 @@ export function AdminPage({
   const [navTab, setNavTab] = useState<'toc' | 'search'>('toc');
   const [mobilePane, setMobilePane] = useState<'deck' | 'nav'>('deck');
   const [viewMode, setViewMode] = useState<'focus' | 'full'>(initialViewMode);
+  const [tocDrawerOpen, setTocDrawerOpen] = useState(false);
   const [fitMode, setFitMode] = useState<DynamicFitMode>(() => initialFitMode ?? loadStoredFitMode());
   const [sectionStream, setSectionStream] = useState<SectionBlockStreamResponse | null>(null);
   const [viewportTick, setViewportTick] = useState(0);
@@ -461,47 +463,77 @@ export function AdminPage({
 
   const canControl = auth.isActiveController;
 
+  const quickTocDrawer = (
+    <QuickTocDrawer
+      isOpen={tocDrawerOpen}
+      onClose={() => setTocDrawerOpen(false)}
+      activeBookId={state?.bookId}
+      activeBookTitle={state?.bookTitle?.en}
+      activeChunkId={state?.chunk?.id}
+      copticDateOverride={state?.copticDateOverride}
+      seasonOverride={state?.seasonOverride}
+      dayOfWeekOverride={state?.dayOfWeekOverride}
+      useVespersNextDay={Boolean(state?.useVespersNextDay)}
+      showInstructions={Boolean(state?.showInstructions)}
+      canControl={canControl}
+      busy={busy}
+      onSelectChunk={handleJumpToChunk}
+      onStartBookFlow={handleStartBookFlow}
+      initialBooks={initialBooks}
+      initialToc={initialToc}
+      initialReadings={initialReadings}
+      disableNetwork={disableNetwork}
+    />
+  );
+
   if (viewMode === 'focus') {
     return (
-      <AdminFocusView
-        auth={auth}
-        state={state}
-        readerCount={readerCount}
-        connectionStatus={status}
-        canControl={canControl}
-        busy={busy}
-        notice={notice}
-        onDismissNotice={() => setNotice(null)}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        canGoPrev={canGoPrev}
-        canGoNext={canGoNext}
-        onPrevSection={() => {
-          pendingEdgeRef.current = 'start';
-          lastPushedWindowKeyRef.current = null;
-          void runAction(() => adminApi.prevSection());
-        }}
-        onNextSection={() => {
-          pendingEdgeRef.current = 'start';
-          lastPushedWindowKeyRef.current = null;
-          void runAction(() => adminApi.nextSection());
-        }}
-        fitMode={fitMode}
-        onChangeFitMode={handleChangeFitMode}
-        onTakeOver={handleTakeOver}
-        onOpenFullView={() => setViewMode('full')}
-        onSelectDayOfWeek={(dow) =>
-          handleUpdateCalendar(
-            state?.copticDateOverride ?? null,
-            Boolean(state?.useVespersNextDay),
-            state?.seasonOverride ?? null,
-            dow
-          )
-        }
-        jumpBackCount={jumpHistory.length}
-        onReturn={handleReturn}
-        onJumpToSection={handleJumpToSection}
-      />
+      <>
+        <AdminFocusView
+          auth={auth}
+          state={state}
+          readerCount={readerCount}
+          connectionStatus={status}
+          canControl={canControl}
+          busy={busy}
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          canGoPrev={canGoPrev}
+          canGoNext={canGoNext}
+          onPrevSection={() => {
+            pendingEdgeRef.current = 'start';
+            lastPushedWindowKeyRef.current = null;
+            void runAction(() => adminApi.prevSection());
+          }}
+          onNextSection={() => {
+            pendingEdgeRef.current = 'start';
+            lastPushedWindowKeyRef.current = null;
+            void runAction(() => adminApi.nextSection());
+          }}
+          fitMode={fitMode}
+          onChangeFitMode={handleChangeFitMode}
+          onTakeOver={handleTakeOver}
+          onOpenToc={() => setTocDrawerOpen(true)}
+          onOpenFullView={() => {
+            setTocDrawerOpen(false);
+            setViewMode('full');
+          }}
+          onSelectDayOfWeek={(dow) =>
+            handleUpdateCalendar(
+              state?.copticDateOverride ?? null,
+              Boolean(state?.useVespersNextDay),
+              state?.seasonOverride ?? null,
+              dow
+            )
+          }
+          jumpBackCount={jumpHistory.length}
+          onReturn={handleReturn}
+          onJumpToSection={handleJumpToSection}
+        />
+        {quickTocDrawer}
+      </>
     );
   }
 
@@ -514,7 +546,11 @@ export function AdminPage({
         busy={busy}
         onTakeOver={handleTakeOver}
         onLogout={handleLogout}
-        onEnterFocusMode={() => setViewMode('focus')}
+        onOpenToc={() => setTocDrawerOpen(true)}
+        onEnterFocusMode={() => {
+          setTocDrawerOpen(false);
+          setViewMode('focus');
+        }}
       />
 
       <CopticCalendarBar
@@ -574,6 +610,7 @@ export function AdminPage({
           <TocAndSearchPanel
             activeTab={navTab}
             onTabChange={setNavTab}
+            activeBookId={state?.bookId}
             activeChunkId={state?.chunk?.id}
             copticDateOverride={state?.copticDateOverride}
             seasonOverride={state?.seasonOverride}
@@ -649,6 +686,7 @@ export function AdminPage({
           />
         </div>
       </main>
+      {quickTocDrawer}
     </div>
   );
 }
