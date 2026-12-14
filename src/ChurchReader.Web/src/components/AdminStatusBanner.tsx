@@ -9,6 +9,7 @@ interface AdminStatusBannerProps {
   busy: boolean;
   onTakeOver: () => void;
   onLogout: () => void;
+  onOpenToc?: () => void;
   onEnterFocusMode?: () => void;
 }
 
@@ -19,6 +20,7 @@ export function AdminStatusBanner({
   busy,
   onTakeOver,
   onLogout,
+  onOpenToc,
   onEnterFocusMode
 }: AdminStatusBannerProps) {
   const isActive = auth.isActiveController;
@@ -45,6 +47,16 @@ export function AdminStatusBanner({
         <span className="cr-tablet-count" data-testid="tablet-count">
           {readerCount} {readerCount === 1 ? 'tablet' : 'tablets'}
         </span>
+        {onOpenToc && (
+          <button
+            type="button"
+            className="cr-btn cr-btn-sm cr-btn-toc-quick"
+            onClick={onOpenToc}
+            data-testid="full-open-toc-btn"
+          >
+            📖 Book TOC
+          </button>
+        )}
         {onEnterFocusMode && (
           <button
             type="button"

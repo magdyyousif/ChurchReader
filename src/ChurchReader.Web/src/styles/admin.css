@@ -1518,3 +1518,116 @@
   font-size: 0.88rem;
   font-weight: 600;
 }
+
+/* ===== Tablet Quick Book TOC Slide-Over Drawer (CR-45) ===== */
+.cr-btn-toc-quick {
+  border-color: rgba(212, 163, 89, 0.55);
+  color: #f6d594;
+  background: rgba(212, 163, 89, 0.14);
+  font-weight: 600;
+  min-height: 2.35rem;
+}
+
+.cr-btn-toc-quick:hover:not(:disabled) {
+  background: rgba(212, 163, 89, 0.24);
+  border-color: #d4a359;
+}
+
+.cr-book-select-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-end;
+}
+
+.cr-toc-drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cr-toc-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.cr-toc-drawer {
+  position: relative;
+  z-index: 81;
+  width: min(30rem, 92vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  background: #171310;
+  border-right: 1px solid rgba(212, 163, 89, 0.35);
+  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.cr-toc-drawer-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: #1f1a16;
+  border-bottom: 1px solid rgba(212, 163, 89, 0.24);
+}
+
+.cr-toc-drawer-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.cr-toc-drawer-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #f6e7cb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cr-toc-drawer-close {
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  font-weight: 600;
+}
+
+.cr-toc-drawer-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cr-toc-drawer-content .cr-nav-panel {
+  flex: 1 1 auto;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Tablet-friendly touch target sizing inside the drawer */
+.cr-toc-drawer .cr-toc-section-toggle,
+.cr-toc-drawer .cr-toc-chunk-btn {
+  min-height: 2.75rem;
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+}
+
+.cr-toc-drawer .cr-toc-skip-btn {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.6rem;
+}
